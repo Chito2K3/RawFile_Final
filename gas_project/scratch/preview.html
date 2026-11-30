@@ -4,10 +4,11 @@
 <head>
   <base target="_top">
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Pharmacy Expiry Monitoring - Amang Rodriguez Memorial Medical Center</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <style>
   :root {
@@ -37,21 +38,25 @@
     --slate-200: #e2e8f0;
     --slate-100: #f1f5f9;
     --slate-50: #f8fafc;
-    /* Eye-Comfort Soft Cool-Slate Light Mode Palette (Default, inspired by Chemo Log) */
-    --bg-app: #e4eaf2;
+    /* Eye-Comfort Soft Cool-Slate Light Mode Palette (Default, inspired by Chemo Compounding Log) */
+    --bg-app: #e2e9f3;
+    --bg-app-gradient: linear-gradient(180deg, #dce5f1 0%, #e7eef7 100%);
+    --bg-header: linear-gradient(135deg, #eef3fa 0%, #e5eef8 100%);
     --bg-surface: #f5f8fc;
-    --bg-subtle: #eaf0f6;
-    --bg-hover: #dde6f0;
+    --bg-subtle: #e9f0f8;
+    --bg-hover: #dae6f4;
     --text-primary: #0f172a;
     --text-secondary: #475569;
-    --border-color: #d4dde9;
-    --radius-sm: 4px;
-    --radius-md: 8px;
-    --radius-lg: 12px;
-    --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.05);
-    --shadow-md: 0 4px 6px -1px rgb(15 23 42 / 0.07), 0 2px 4px -2px rgb(15 23 42 / 0.05);
-    --shadow-lg: 0 10px 15px -3px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.04);
+    --border-color: #cfd9e7;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.05);
+    --shadow-md: 0 4px 12px -2px rgb(15 23 42 / 0.07), 0 2px 4px -2px rgb(15 23 42 / 0.04);
+    --shadow-lg: 0 12px 24px -4px rgb(15 23 42 / 0.10), 0 4px 8px -4px rgb(15 23 42 / 0.05);
+    --font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
 
   * {
@@ -60,23 +65,35 @@
     padding: 0;
   }
 
+  html, body {
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
   body {
     font-family: var(--font-family);
+    background: var(--bg-app-gradient);
     background-color: var(--bg-app);
     color: var(--text-primary);
     line-height: 1.5;
     font-size: 13.5px;
     transition: background-color 0.2s ease, color 0.2s ease;
-    padding: 16px;
+    padding: 14px;
+    min-height: 100vh;
     -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, .modal-title, .form-title, .btn {
+    font-family: var(--font-heading);
+    letter-spacing: -0.015em;
   }
 
   /* Main Container */
   .app-container {
     max-width: 1680px;
-    width: 96%;
+    width: 97%;
     margin: 0 auto;
-    background: #ffffff;
+    background: var(--bg-surface);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md);
     border: 1px solid var(--border-color);
@@ -86,89 +103,103 @@
     min-height: 90vh;
   }
 
-  /* Header - Minimalist Clinical Charcoal */
+  /* Header - Modern Frosted Clinical Surface */
   .app-header {
-    background: #0f172a;
-    color: #ffffff;
-    padding: 18px 24px;
+    background: var(--bg-header);
+    color: var(--text-primary);
+    padding: 16px 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 2px solid var(--primary);
+    flex-wrap: wrap;
+    gap: 12px;
+    border-bottom: 1px solid var(--border-color);
   }
 
   .header-brand {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
   }
 
   .header-icon {
-    width: 36px;
-    height: 36px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: var(--radius-sm);
+    width: 42px;
+    height: 42px;
+    background: rgba(2, 132, 199, 0.08);
+    border: 1px solid rgba(2, 132, 199, 0.18);
+    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #38bdf8;
+    color: #0284c7;
     flex-shrink: 0;
   }
 
   .header-institution {
+    font-family: var(--font-heading);
     font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.07em;
     text-transform: uppercase;
-    color: #94a3b8;
-    margin-bottom: 2px;
+    color: var(--text-secondary);
+    margin-bottom: 1px;
   }
 
   .header-title {
-    font-size: 18px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: #ffffff;
+    font-family: var(--font-heading);
+    font-size: 18.5px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
+    line-height: 1.2;
   }
 
   .header-subtitle {
-    font-size: 11.5px;
-    color: #94a3b8;
-    font-weight: 400;
+    font-size: 12px;
+    color: #0284c7;
+    font-weight: 600;
   }
 
   /* Stat Counters Banner */
   .stats-banner {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
     gap: 12px;
     padding: 14px 24px;
-    background: #f8fafc;
+    background: var(--bg-subtle);
     border-bottom: 1px solid var(--border-color);
   }
 
   .stat-card {
-    background: #ffffff;
-    padding: 12px 14px;
-    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    padding: 13px 15px;
+    border-radius: 12px;
     border: 1px solid var(--border-color);
     display: flex;
     align-items: center;
     gap: 12px;
     box-shadow: var(--shadow-sm);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
   .stat-card:hover {
-    border-color: #cbd5e1;
+    transform: translateY(-1px);
+    border-color: #93c5fd;
     box-shadow: var(--shadow-md);
   }
 
   .stat-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: var(--radius-sm);
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -176,78 +207,84 @@
   }
 
   .stat-card.total .stat-icon {
-    background: #f1f5f9;
-    color: #0f172a;
+    background: rgba(2, 132, 199, 0.12);
+    color: #0284c7;
   }
 
   .stat-card.critical .stat-icon {
-    background: #fff1f2;
-    color: #be123c;
+    background: rgba(225, 29, 72, 0.12);
+    color: #e11d48;
   }
 
   .stat-card.near .stat-icon {
-    background: #fffbeb;
-    color: #b45309;
+    background: rgba(217, 119, 6, 0.13);
+    color: #d97706;
   }
 
   .stat-card.zero .stat-icon {
-    background: #f8fafc;
-    color: #64748b;
-    border: 1px solid #e2e8f0;
+    background: rgba(100, 116, 139, 0.13);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
   }
 
   .stat-value {
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--slate-900);
-    line-height: 1.2;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+    font-family: var(--font-heading);
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    line-height: 1.15;
   }
 
   .stat-label {
+    font-family: var(--font-heading);
     font-size: 10.5px;
-    color: var(--slate-500);
+    color: var(--text-secondary);
     text-transform: uppercase;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.04em;
     margin-top: 2px;
   }
 
-  /* Tab Navigation */
+  /* Tab Navigation — Modern Pill Segmented Bar */
   .tab-nav {
     display: flex;
-    background: #ffffff;
+    background: var(--bg-surface);
     border-bottom: 1px solid var(--border-color);
-    padding: 0 24px;
+    padding: 10px 24px;
     overflow-x: auto;
-    gap: 4px;
+    gap: 8px;
+    align-items: center;
   }
 
   .tab-btn {
-    padding: 13px 18px;
-    border: none;
+    font-family: var(--font-heading);
+    padding: 8px 15px;
+    border: 1px solid transparent;
+    border-radius: 999px;
     background: transparent;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
-    color: var(--slate-600);
+    color: var(--text-secondary);
     cursor: pointer;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    border-bottom: 2px solid transparent;
-    transition: all 0.15s ease;
+    gap: 7px;
+    transition: all 0.16s ease;
     white-space: nowrap;
   }
 
   .tab-btn:hover {
-    color: var(--slate-900);
-    background: #f8fafc;
+    color: var(--text-primary);
+    background: var(--bg-subtle);
   }
 
   .tab-btn.active {
-    color: var(--primary);
-    border-bottom-color: var(--primary);
-    background: #ffffff;
+    color: #ffffff;
+    background: var(--primary);
+    border-color: var(--primary);
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25);
   }
 
   /* Main Tab Content */
@@ -838,14 +875,22 @@
   /* Grid Layouts */
   .form-grid-2 {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
     align-items: start;
   }
 
+  .form-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+  }
+
   @media (max-width: 768px) {
-    .form-grid-2 {
-      grid-template-columns: 1fr;
+    .form-grid-2,
+    .form-grid-3 {
+      grid-template-columns: 1fr !important;
       gap: 12px;
     }
   }
@@ -1458,10 +1503,12 @@
   @media (max-width: 768px) {
     body {
       padding: 0 !important;
-      background-color: #f1f5f9;
+      background: var(--bg-app) !important;
     }
 
     .app-container {
+      width: 100% !important;
+      max-width: 100vw !important;
       border-radius: 0 !important;
       border: none !important;
       min-height: 100vh !important;
@@ -1470,23 +1517,58 @@
 
     .app-header {
       padding: 12px 14px !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 10px !important;
+    }
+
+    .header-brand {
+      width: 100% !important;
+      gap: 10px !important;
+    }
+
+    .header-actions {
+      width: 100% !important;
+      justify-content: flex-start !important;
+      gap: 6px !important;
+    }
+
+    .header-actions .btn,
+    .header-actions .btn-theme-toggle {
+      flex: 1 1 auto;
+      justify-content: center;
+      font-size: 11.5px !important;
+      padding: 6px 10px !important;
     }
 
     .header-icon {
-      font-size: 22px !important;
-      padding: 6px !important;
+      width: 38px !important;
+      height: 38px !important;
+      padding: 0 !important;
     }
 
     .header-title {
-      font-size: 15px !important;
+      font-size: 15.5px !important;
     }
 
     .header-institution {
-      font-size: 9px !important;
+      font-size: 9.5px !important;
     }
 
     .header-subtitle {
       display: none !important;
+    }
+
+    .sync-banner {
+      flex-direction: column !important;
+      align-items: stretch !important;
+      gap: 10px !important;
+    }
+
+    .table-container {
+      max-width: 100% !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
     }
 
     /* Horizontally Scrollable KPI Ribbon */
@@ -1556,6 +1638,8 @@
 
     .search-box {
       width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
     }
 
     .search-input {
@@ -1581,10 +1665,10 @@
     }
 
     .mobile-batch-card {
-      background: #ffffff;
+      background: var(--bg-surface);
       border-radius: 12px;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 2px 5px -1px rgba(0, 0, 0, 0.06);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-sm);
       padding: 14px;
       display: flex;
       flex-direction: column;
@@ -1607,29 +1691,32 @@
 
     .mobile-batch-card.zero {
       border-left: 4px solid #94a3b8;
-      background: #f8fafc;
+      background: var(--bg-subtle);
     }
 
     .card-top-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
     }
 
     .card-code {
-      font-family: monospace;
+      font-family: var(--font-mono);
       font-weight: 700;
       font-size: 12px;
-      color: #334155;
-      background: #f1f5f9;
+      color: var(--text-primary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
       padding: 3px 8px;
-      border-radius: 4px;
+      border-radius: 6px;
     }
 
     .card-title {
-      font-size: 13px;
+      font-family: var(--font-heading);
+      font-size: 13.5px;
       font-weight: 700;
-      color: var(--slate-900);
+      color: var(--text-primary);
       line-height: 1.4;
     }
 
@@ -1644,10 +1731,10 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      background: #f8fafc;
+      background: var(--bg-subtle);
       padding: 9px 11px;
       border-radius: 8px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--border-color);
     }
 
     .card-meta-item {
@@ -1658,36 +1745,40 @@
     .card-meta-label {
       font-size: 10px;
       font-weight: 600;
-      color: #64748b;
+      color: var(--text-secondary);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
 
     .card-meta-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
       font-size: 13px;
       font-weight: 700;
-      color: #1e293b;
+      color: var(--text-primary);
       margin-top: 1px;
     }
 
     .card-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       margin-top: 4px;
     }
 
     .card-actions .btn {
-      flex: 1;
-      height: 44px;
+      flex: 1 1 auto;
+      min-height: 40px;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: 700;
-      font-size: 13px;
+      font-size: 12.5px;
       border-radius: 8px;
     }
 
-    .form-grid-2 {
+    .form-grid-2,
+    .form-grid-3 {
       grid-template-columns: 1fr !important;
     }
   }
@@ -2018,48 +2109,105 @@
     text-decoration: underline;
   }
 
-  /* Theme Toggle Button */
+  /* Precision Monospace Numbers & Codes */
+  code,
+  [style*="monospace"] {
+    font-family: var(--font-mono) !important;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Theme Toggle Button (Light Mode Default — Crisp Frosted Pill) */
   .btn-theme-toggle {
+    font-family: var(--font-heading);
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 5px 11px;
+    gap: 6px;
+    padding: 6px 12px;
     border-radius: 999px;
     font-size: 12px;
-    font-weight: 600;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
+    font-weight: 700;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-sm);
     cursor: pointer;
     transition: all 0.2s ease;
   }
   .btn-theme-toggle:hover {
-    background: rgba(255, 255, 255, 0.22);
+    background: var(--bg-hover);
+    border-color: #93c5fd;
   }
 
-  /* Dark Mode Theme — Obsidian Navy (Inspired by Chemo Log) */
+  /* Theme-aware Surface Helper Boxes */
+  .baseline-fetch-bar {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    color: #065f46;
+  }
+  .surface-panel-subtle {
+    background: var(--bg-subtle) !important;
+    border: 1px solid var(--border-color) !important;
+    color: var(--text-primary) !important;
+  }
+
+  /* Dark Mode Theme — Obsidian Navy (Inspired by Chemo Compounding Log) */
   [data-theme="dark"] {
-    --bg-app: #0b1221;
+    --bg-app: #090f1d;
+    --bg-app-gradient: linear-gradient(180deg, #090f1d 0%, #0d1526 100%);
+    --bg-header: linear-gradient(135deg, #0d1629 0%, #14223c 100%);
     --bg-surface: #131d33;
     --bg-subtle: #192640;
-    --bg-hover: #1e2e4d;
+    --bg-hover: #1f3050;
     --text-primary: #e2e8f0;
     --text-secondary: #94a3b8;
-    --border-color: #23324d;
+    --border-color: #243554;
     --slate-900: #f1f5f9;
     --slate-800: #e2e8f0;
     --slate-700: #cbd5e1;
     --slate-600: #94a3b8;
     --slate-500: #94a3b8;
-    --slate-200: #23324d;
+    --slate-200: #243554;
     --slate-100: #192640;
     --slate-50: #131d33;
   }
   [data-theme="dark"] .app-header {
-    background: linear-gradient(135deg, #0d1629 0%, #15233d 100%) !important;
-    border-bottom: 1px solid #23324d;
+    background: var(--bg-header) !important;
+    border-bottom: 1px solid #243554;
   }
-  [data-theme="dark"] .stats-banner,
+  [data-theme="dark"] .header-title {
+    color: #f8fafc;
+  }
+  [data-theme="dark"] .header-subtitle {
+    color: #38bdf8;
+  }
+  [data-theme="dark"] .header-institution {
+    color: #94a3b8;
+  }
+  [data-theme="dark"] .btn-theme-toggle {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #f8fafc;
+  }
+  [data-theme="dark"] .btn-theme-toggle:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  [data-theme="dark"] .baseline-fetch-bar {
+    background: rgba(16, 185, 129, 0.12) !important;
+    border-color: rgba(16, 185, 129, 0.3) !important;
+    color: #6ee7b7 !important;
+  }
+  [data-theme="dark"] .stats-banner {
+    background-color: #0f182b !important;
+    border-color: #243554 !important;
+  }
   [data-theme="dark"] .tab-nav,
   [data-theme="dark"] .filter-bar,
   [data-theme="dark"] .audit-kpi-card,
@@ -2069,8 +2217,29 @@
   [data-theme="dark"] .modal-footer,
   [data-theme="dark"] .modal-body {
     background-color: #131d33 !important;
-    border-color: #23324d !important;
+    border-color: #243554 !important;
     color: #e2e8f0;
+  }
+  [data-theme="dark"] .view-mode-toggle {
+    background: #192640 !important;
+    border-color: #2d4063 !important;
+  }
+  /* Harmonize inline light boxes inside modals & tabs when in Dark Mode */
+  [data-theme="dark"] [style*="background:#f8fafc"],
+  [data-theme="dark"] [style*="background: #f8fafc"],
+  [data-theme="dark"] [style*="background:#f1f5f9"] {
+    background-color: #192640 !important;
+    border-color: #283a5c !important;
+    color: #e2e8f0 !important;
+  }
+  [data-theme="dark"] [style*="background:#eff6ff"] {
+    background-color: rgba(56, 189, 248, 0.12) !important;
+    border-color: rgba(56, 189, 248, 0.28) !important;
+    color: #bae6fd !important;
+  }
+  [data-theme="dark"] [style*="color:#0f172a"],
+  [data-theme="dark"] [style*="color:#1e293b"] {
+    color: #f1f5f9 !important;
   }
   /* Fix white-row bug on 0-qty / shortage rows in Dark Mode */
   [data-theme="dark"] tbody tr {
@@ -2083,7 +2252,7 @@
   [data-theme="dark"] tbody tr:hover,
   [data-theme="dark"] tbody tr:hover td,
   [data-theme="dark"] tr:hover td {
-    background-color: #1e2e4d !important;
+    background-color: #1f3050 !important;
     transition: background-color 0.15s ease;
   }
   [data-theme="dark"] tbody tr.row-zero-stock,
@@ -2097,6 +2266,7 @@
   [data-theme="dark"] .tab-btn {
     color: #94a3b8;
     background: transparent !important;
+    border-color: transparent !important;
   }
   [data-theme="dark"] .tab-btn:hover {
     color: #f1f5f9;
@@ -2104,8 +2274,21 @@
   }
   [data-theme="dark"] .tab-btn.active {
     color: #38bdf8 !important;
-    background: #192640 !important;
-    border-bottom: 2.5px solid #38bdf8 !important;
+    background: rgba(56, 189, 248, 0.16) !important;
+    border: 1px solid rgba(56, 189, 248, 0.38) !important;
+    box-shadow: none !important;
+  }
+  [data-theme="dark"] .stat-card.total .stat-icon {
+    background: rgba(56, 189, 248, 0.15);
+    color: #38bdf8;
+  }
+  [data-theme="dark"] .stat-card.critical .stat-icon {
+    background: rgba(244, 63, 94, 0.16);
+    color: #fb7185;
+  }
+  [data-theme="dark"] .stat-card.near .stat-icon {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
   }
   [data-theme="dark"] .stat-value {
     color: #f8fafc;
@@ -2119,7 +2302,7 @@
     border-color: #2d4063;
   }
   [data-theme="dark"] .btn-outline:hover {
-    background-color: #23324d;
+    background-color: #243554;
   }
   /* Translucent Pill Badges in Dark Mode */
   [data-theme="dark"] .badge-neutral {
@@ -2170,13 +2353,13 @@
             alt="ARMMC Logo"
             style="width:40px;height:40px;object-fit:contain;border-radius:50%;background:#ffffff;padding:1px;box-shadow:0 2px 6px rgba(0,0,0,0.25);">
         </div>
-        <div>
+        <div style="min-width:0;">
           <div class="header-institution">AMANG RODRIGUEZ MEMORIAL MEDICAL CENTER</div>
           <h1 class="header-title">Pharmacy Expiry Monitoring</h1>
           <p class="header-subtitle">Hospital Storage Inventory, FEFO Expiry Tracking, Brand Management & Dispensing</p>
         </div>
       </div>
-      <div style="display:flex; gap:10px; align-items:center;">
+      <div class="header-actions">
         <button type="button" class="btn-theme-toggle" id="btn-theme-toggle" onclick="toggleThemeMode()"
           title="Switch between Light Mode and Dark Mode">
           <span id="theme-toggle-icon">🌙</span>
@@ -2627,7 +2810,12 @@
                 from the <strong>Medicine master list</strong>.
               </span>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-sync-master-catalog" class="btn btn-sm btn-outline"
+                onclick="syncCatalogFromReferenceSheet()"
+                title="Sync DCI Codes & Descriptions from 2026 INVENTORY D/M into the Medicine master catalog tab">
+                🔄 Sync from Master
+              </button>
               <button type="button" id="btn-banner-add-catalog" class="btn btn-sm btn-primary"
                 onclick="openAddMasterCatalogModal()"
                 title="Register a new medicine directly into the Medicine master catalog tab">
@@ -2641,17 +2829,16 @@
           </div>
 
           <!-- Baseline Master (Column AM) Quick Fetch Bar -->
-          <div
-            style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div class="baseline-fetch-bar">
             <div style="display:flex; align-items:center; gap:8px;">
               <span style="font-size:16px;">📥</span>
-              <span style="font-size:12px; color:#166534;">
+              <span style="font-size:12px;">
                 <strong>Import Starting Balance from Master (Column AM):</strong> Enter or select a DCI Code to
                 auto-load its starting stock as <em>PENDING COUNT</em>.
               </span>
             </div>
             <button type="button" id="btn-fetch-baseline" class="btn btn-sm btn-outline"
-              style="border-color:#86efac; color:#15803d; background:#ffffff;"
+              style="border-color:rgba(16,185,129,0.45); color:#059669;"
               onclick="fetchBaselineStockFromReferenceSheet()"
               title="Read Column AM starting stock for selected item code">
               ⚡ Fetch Column AM Balance
@@ -2742,7 +2929,7 @@
             </div>
           </div>
 
-          <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+          <div class="form-grid-3">
             <div class="form-group">
               <label class="form-label" for="add-qty">Storage Quantity (<span id="add-qty-uom-hint">Units</span>)
                 *</label>
@@ -3070,7 +3257,7 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;">
+        <div class="form-grid-3">
           <div class="form-group">
             <label class="form-label">Storage Qty</label>
             <input type="number" id="edit-qty" class="form-input" min="0">
@@ -3829,7 +4016,8 @@
           isDonation: item.isDonation,
           isZeroStock: false,
           subBatches: [],
-          rowIndices: []
+          rowIndices: [],
+          batchIds: []
         });
       }
 
@@ -3837,6 +4025,7 @@
       grp.qty += (item.qty || 0);
       grp.subBatches.push(item);
       grp.rowIndices.push(item.rowIndex);
+      if (item.batchId) grp.batchIds.push(item.batchId);
 
       if (item.dateOut && (!grp.dateOut || item.dateOut > grp.dateOut)) {
         grp.dateOut = item.dateOut;
@@ -4333,12 +4522,13 @@
 
     const payload = {
       batchId: state.selectedRow.batchId || '',
+      batchIds: state.selectedRow.batchIds || (state.selectedRow.batchId ? [state.selectedRow.batchId] : []),
       rowIndex: state.selectedRow.rowIndex,
       itemCode: state.selectedRow.itemCode,
       qtyOut: qtyOut,
       dateOut: dateOut,
       remarks: remarks || 'Stock-Out Dispense',
-      isConsolidated: !!(state.selectedRow.isConsolidated && state.selectedRow.rowIndices && state.selectedRow.rowIndices.length > 1),
+      isConsolidated: !!(state.selectedRow.isConsolidated && ((state.selectedRow.batchIds && state.selectedRow.batchIds.length > 1) || (state.selectedRow.rowIndices && state.selectedRow.rowIndices.length > 1))),
       rowIndices: state.selectedRow.rowIndices || [state.selectedRow.rowIndex]
     };
 
@@ -6445,27 +6635,85 @@
         applyBaselineToForm({
           success: true,
           itemCode: rawCode,
-          itemDesc: rawCode === 'DMR000005' ? '10% DEXTROSE IN WATER 500ML BAG/BOTTLE (IV INFUSION) (D10W)' : 'MEDICINE FROM REFERENCE CATALOG',
+          itemDesc: rawCode === 'DMR000005' ? '10% DEXTROSE IN WATER 500ML BAG/BOTTLE (IV INFUSION) (D10W)' : '0.9% SODIUM CHLORIDE 1L BOTTLE/BAG (IV INFUSION) (PNSS 1L)',
           uom: 'Bottle',
-          baselineQty: rawCode === 'DMR000005' ? 563 : 120
+          baselineQty: rawCode === 'DMR000005' ? 563 : 120,
+          acquisitionPrice: rawCode === 'DMR000001' ? 31.30 : 45.00
         });
       }, 400);
     }
   }
 
+  function syncCatalogFromReferenceSheet() {
+    const btn = document.getElementById('btn-sync-master-catalog');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner" style="width:12px; height:12px; border-width:2px; display:inline-block; vertical-align:middle; margin-right:4px;"></span> Syncing...`;
+    }
+
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `🔄 Sync from Master`;
+          }
+          if (!res || !res.success) {
+            showToast(res ? (res.error || res.message) : 'Catalog sync failed.', 'error');
+            return;
+          }
+          if (Array.isArray(res.catalog)) {
+            state.masterCatalog = res.catalog;
+            populateCatalogDatalists();
+          }
+          showToast(
+            `Synced Medicine tab: +${Number(res.addedCount || 0).toLocaleString()} new, ${Number(res.updatedCount || 0).toLocaleString()} updated (${Number(res.totalCount || state.masterCatalog.length).toLocaleString()} total).`,
+            'success'
+          );
+        })
+        .withFailureHandler((err) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `🔄 Sync from Master`;
+          }
+          showToast(`Error syncing catalog: ${err.message || err}`, 'error');
+        })
+        .syncMasterCatalogFromReferenceSheet();
+    } else {
+      // Offline / Preview mock
+      setTimeout(() => {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `🔄 Sync from Master`;
+        }
+        populateCatalogDatalists();
+        showToast(`[Preview Mock] Synced Medicine tab: +0 new, 0 updated (${(state.masterCatalog || []).length} total).`, 'success');
+      }, 500);
+    }
+  }
+
   function applyBaselineToForm(data) {
+    const codeInput = document.getElementById('add-code');
     const descInput = document.getElementById('add-desc');
     const qtyInput = document.getElementById('add-qty');
     const brandInput = document.getElementById('add-brand');
     const uomSelect = document.getElementById('add-uom');
+    const priceInput = document.getElementById('add-price');
     const expHidden = document.getElementById('add-exp');
     const expDisplay = document.getElementById('add-exp-display');
     const expBadge = document.getElementById('add-exp-badge');
 
+    if (codeInput && data.itemCode) codeInput.value = data.itemCode;
     if (descInput && data.itemDesc) descInput.value = data.itemDesc;
     if (qtyInput) qtyInput.value = data.baselineQty || 0;
     if (brandInput && !brandInput.value) brandInput.value = 'Unverified';
-    if (uomSelect && data.uom) uomSelect.value = data.uom;
+    if (uomSelect && data.uom) {
+      uomSelect.value = data.uom;
+      onUomSelectionChange();
+    }
+    if (priceInput && !priceInput.value && Number(data.acquisitionPrice) > 0) {
+      priceInput.value = Number(data.acquisitionPrice).toFixed(2);
+    }
     if (expHidden) expHidden.value = 'PENDING COUNT';
     if (expDisplay) expDisplay.value = 'PENDING COUNT';
     if (expBadge) {
@@ -6474,7 +6722,23 @@
       expBadge.style.display = 'inline-flex';
     }
 
-    showToast(`Loaded ${data.itemCode}: Baseline stock ${Number(data.baselineQty || 0).toLocaleString()} units. Expiry set to PENDING COUNT.`, 'success');
+    // Add fetched item into in-memory masterCatalog if not yet present
+    if (data.itemCode && data.itemDesc) {
+      const codeUpper = String(data.itemCode).trim().toUpperCase();
+      if (!Array.isArray(state.masterCatalog)) state.masterCatalog = [];
+      const exists = state.masterCatalog.some(c => String(c.code || '').trim().toUpperCase() === codeUpper);
+      if (!exists) {
+        state.masterCatalog.push({ code: codeUpper, desc: String(data.itemDesc).trim().toUpperCase() });
+        state.masterCatalog.sort((a, b) => (a.desc || '').localeCompare(b.desc || ''));
+        populateCatalogDatalists();
+      }
+      if (typeof updateSmartBatchPreview === 'function') {
+        updateSmartBatchPreview(codeUpper);
+      }
+    }
+
+    const priceInfo = Number(data.acquisitionPrice) > 0 ? ` • Acq. Price ₱${Number(data.acquisitionPrice).toFixed(2)}` : '';
+    showToast(`Loaded ${data.itemCode}: Baseline stock ${Number(data.baselineQty || 0).toLocaleString()} units${priceInfo}. Expiry set to PENDING COUNT.`, 'success');
   }
 
   // --- 2. VERIFY PHYSICAL BATCH (PROGRESSIVE COUNT & SPLIT) ---
@@ -7734,6 +7998,7 @@
   // ADMIN PASSWORD-PROTECTED DELETE (ALL OR SINGLE ENTRY)
   // ============================================================================
   let _adminDelTargetRowIndices = [];
+  let _adminDelTargetBatchIds = [];
 
   function openAdminDeleteModal(mode, rowIndex, strictSingleRow) {
     const modeEl = document.getElementById('admin-del-mode');
@@ -7750,6 +8015,7 @@
     if (pwdEl) pwdEl.value = '';
     if (errEl) errEl.style.display = 'none';
     _adminDelTargetRowIndices = [];
+    _adminDelTargetBatchIds = [];
 
     if (mode === 'ALL') {
       if (titleEl) titleEl.textContent = 'Clear All Test Data';
@@ -7768,6 +8034,9 @@
       }
       const isMultiGroup = !strictSingleRow && item.isConsolidated && item.rowIndices && item.rowIndices.length > 1;
       _adminDelTargetRowIndices = isMultiGroup ? item.rowIndices.slice() : [item.rowIndex];
+      _adminDelTargetBatchIds = isMultiGroup
+        ? (Array.isArray(item.batchIds) ? item.batchIds.slice() : [])
+        : (item.batchId ? [item.batchId] : []);
 
       if (titleEl) titleEl.textContent = isMultiGroup ? `Delete Consolidated Batches (${_adminDelTargetRowIndices.length} Rows)` : 'Delete Individual Batch';
       if (descEl) {
@@ -7845,6 +8114,7 @@
         const payload = {
           rowIndex: parseInt(document.getElementById('admin-del-row-index').value, 10),
           rowIndices: _adminDelTargetRowIndices,
+          batchIds: _adminDelTargetBatchIds,
           batchId: document.getElementById('admin-del-batch-id').value,
           itemCode: document.getElementById('admin-del-item-code').value
         };

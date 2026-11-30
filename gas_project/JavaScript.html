@@ -217,7 +217,8 @@
           isDonation: item.isDonation,
           isZeroStock: false,
           subBatches: [],
-          rowIndices: []
+          rowIndices: [],
+          batchIds: []
         });
       }
 
@@ -225,6 +226,7 @@
       grp.qty += (item.qty || 0);
       grp.subBatches.push(item);
       grp.rowIndices.push(item.rowIndex);
+      if (item.batchId) grp.batchIds.push(item.batchId);
 
       if (item.dateOut && (!grp.dateOut || item.dateOut > grp.dateOut)) {
         grp.dateOut = item.dateOut;
@@ -721,12 +723,13 @@
 
     const payload = {
       batchId: state.selectedRow.batchId || '',
+      batchIds: state.selectedRow.batchIds || (state.selectedRow.batchId ? [state.selectedRow.batchId] : []),
       rowIndex: state.selectedRow.rowIndex,
       itemCode: state.selectedRow.itemCode,
       qtyOut: qtyOut,
       dateOut: dateOut,
       remarks: remarks || 'Stock-Out Dispense',
-      isConsolidated: !!(state.selectedRow.isConsolidated && state.selectedRow.rowIndices && state.selectedRow.rowIndices.length > 1),
+      isConsolidated: !!(state.selectedRow.isConsolidated && ((state.selectedRow.batchIds && state.selectedRow.batchIds.length > 1) || (state.selectedRow.rowIndices && state.selectedRow.rowIndices.length > 1))),
       rowIndices: state.selectedRow.rowIndices || [state.selectedRow.rowIndex]
     };
 
@@ -2833,27 +2836,85 @@
         applyBaselineToForm({
           success: true,
           itemCode: rawCode,
-          itemDesc: rawCode === 'DMR000005' ? '10% DEXTROSE IN WATER 500ML BAG/BOTTLE (IV INFUSION) (D10W)' : 'MEDICINE FROM REFERENCE CATALOG',
+          itemDesc: rawCode === 'DMR000005' ? '10% DEXTROSE IN WATER 500ML BAG/BOTTLE (IV INFUSION) (D10W)' : '0.9% SODIUM CHLORIDE 1L BOTTLE/BAG (IV INFUSION) (PNSS 1L)',
           uom: 'Bottle',
-          baselineQty: rawCode === 'DMR000005' ? 563 : 120
+          baselineQty: rawCode === 'DMR000005' ? 563 : 120,
+          acquisitionPrice: rawCode === 'DMR000001' ? 31.30 : 45.00
         });
       }, 400);
     }
   }
 
+  function syncCatalogFromReferenceSheet() {
+    const btn = document.getElementById('btn-sync-master-catalog');
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner" style="width:12px; height:12px; border-width:2px; display:inline-block; vertical-align:middle; margin-right:4px;"></span> Syncing...`;
+    }
+
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `🔄 Sync from Master`;
+          }
+          if (!res || !res.success) {
+            showToast(res ? (res.error || res.message) : 'Catalog sync failed.', 'error');
+            return;
+          }
+          if (Array.isArray(res.catalog)) {
+            state.masterCatalog = res.catalog;
+            populateCatalogDatalists();
+          }
+          showToast(
+            `Synced Medicine tab: +${Number(res.addedCount || 0).toLocaleString()} new, ${Number(res.updatedCount || 0).toLocaleString()} updated (${Number(res.totalCount || state.masterCatalog.length).toLocaleString()} total).`,
+            'success'
+          );
+        })
+        .withFailureHandler((err) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `🔄 Sync from Master`;
+          }
+          showToast(`Error syncing catalog: ${err.message || err}`, 'error');
+        })
+        .syncMasterCatalogFromReferenceSheet();
+    } else {
+      // Offline / Preview mock
+      setTimeout(() => {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = `🔄 Sync from Master`;
+        }
+        populateCatalogDatalists();
+        showToast(`[Preview Mock] Synced Medicine tab: +0 new, 0 updated (${(state.masterCatalog || []).length} total).`, 'success');
+      }, 500);
+    }
+  }
+
   function applyBaselineToForm(data) {
+    const codeInput = document.getElementById('add-code');
     const descInput = document.getElementById('add-desc');
     const qtyInput = document.getElementById('add-qty');
     const brandInput = document.getElementById('add-brand');
     const uomSelect = document.getElementById('add-uom');
+    const priceInput = document.getElementById('add-price');
     const expHidden = document.getElementById('add-exp');
     const expDisplay = document.getElementById('add-exp-display');
     const expBadge = document.getElementById('add-exp-badge');
 
+    if (codeInput && data.itemCode) codeInput.value = data.itemCode;
     if (descInput && data.itemDesc) descInput.value = data.itemDesc;
     if (qtyInput) qtyInput.value = data.baselineQty || 0;
     if (brandInput && !brandInput.value) brandInput.value = 'Unverified';
-    if (uomSelect && data.uom) uomSelect.value = data.uom;
+    if (uomSelect && data.uom) {
+      uomSelect.value = data.uom;
+      onUomSelectionChange();
+    }
+    if (priceInput && !priceInput.value && Number(data.acquisitionPrice) > 0) {
+      priceInput.value = Number(data.acquisitionPrice).toFixed(2);
+    }
     if (expHidden) expHidden.value = 'PENDING COUNT';
     if (expDisplay) expDisplay.value = 'PENDING COUNT';
     if (expBadge) {
@@ -2862,7 +2923,23 @@
       expBadge.style.display = 'inline-flex';
     }
 
-    showToast(`Loaded ${data.itemCode}: Baseline stock ${Number(data.baselineQty || 0).toLocaleString()} units. Expiry set to PENDING COUNT.`, 'success');
+    // Add fetched item into in-memory masterCatalog if not yet present
+    if (data.itemCode && data.itemDesc) {
+      const codeUpper = String(data.itemCode).trim().toUpperCase();
+      if (!Array.isArray(state.masterCatalog)) state.masterCatalog = [];
+      const exists = state.masterCatalog.some(c => String(c.code || '').trim().toUpperCase() === codeUpper);
+      if (!exists) {
+        state.masterCatalog.push({ code: codeUpper, desc: String(data.itemDesc).trim().toUpperCase() });
+        state.masterCatalog.sort((a, b) => (a.desc || '').localeCompare(b.desc || ''));
+        populateCatalogDatalists();
+      }
+      if (typeof updateSmartBatchPreview === 'function') {
+        updateSmartBatchPreview(codeUpper);
+      }
+    }
+
+    const priceInfo = Number(data.acquisitionPrice) > 0 ? ` • Acq. Price ₱${Number(data.acquisitionPrice).toFixed(2)}` : '';
+    showToast(`Loaded ${data.itemCode}: Baseline stock ${Number(data.baselineQty || 0).toLocaleString()} units${priceInfo}. Expiry set to PENDING COUNT.`, 'success');
   }
 
   // --- 2. VERIFY PHYSICAL BATCH (PROGRESSIVE COUNT & SPLIT) ---
@@ -4122,6 +4199,7 @@
   // ADMIN PASSWORD-PROTECTED DELETE (ALL OR SINGLE ENTRY)
   // ============================================================================
   let _adminDelTargetRowIndices = [];
+  let _adminDelTargetBatchIds = [];
 
   function openAdminDeleteModal(mode, rowIndex, strictSingleRow) {
     const modeEl = document.getElementById('admin-del-mode');
@@ -4138,6 +4216,7 @@
     if (pwdEl) pwdEl.value = '';
     if (errEl) errEl.style.display = 'none';
     _adminDelTargetRowIndices = [];
+    _adminDelTargetBatchIds = [];
 
     if (mode === 'ALL') {
       if (titleEl) titleEl.textContent = 'Clear All Test Data';
@@ -4156,6 +4235,9 @@
       }
       const isMultiGroup = !strictSingleRow && item.isConsolidated && item.rowIndices && item.rowIndices.length > 1;
       _adminDelTargetRowIndices = isMultiGroup ? item.rowIndices.slice() : [item.rowIndex];
+      _adminDelTargetBatchIds = isMultiGroup
+        ? (Array.isArray(item.batchIds) ? item.batchIds.slice() : [])
+        : (item.batchId ? [item.batchId] : []);
 
       if (titleEl) titleEl.textContent = isMultiGroup ? `Delete Consolidated Batches (${_adminDelTargetRowIndices.length} Rows)` : 'Delete Individual Batch';
       if (descEl) {
@@ -4233,6 +4315,7 @@
         const payload = {
           rowIndex: parseInt(document.getElementById('admin-del-row-index').value, 10),
           rowIndices: _adminDelTargetRowIndices,
+          batchIds: _adminDelTargetBatchIds,
           batchId: document.getElementById('admin-del-batch-id').value,
           itemCode: document.getElementById('admin-del-item-code').value
         };

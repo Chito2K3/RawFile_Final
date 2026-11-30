@@ -4,10 +4,11 @@
 <head>
   <base target="_top">
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title>Pharmacy Expiry Monitoring - Amang Rodriguez Memorial Medical Center</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <?!= include('Styles'); ?>
 </head>
@@ -24,13 +25,13 @@
             alt="ARMMC Logo"
             style="width:40px;height:40px;object-fit:contain;border-radius:50%;background:#ffffff;padding:1px;box-shadow:0 2px 6px rgba(0,0,0,0.25);">
         </div>
-        <div>
+        <div style="min-width:0;">
           <div class="header-institution">AMANG RODRIGUEZ MEMORIAL MEDICAL CENTER</div>
           <h1 class="header-title">Pharmacy Expiry Monitoring</h1>
           <p class="header-subtitle">Hospital Storage Inventory, FEFO Expiry Tracking, Brand Management & Dispensing</p>
         </div>
       </div>
-      <div style="display:flex; gap:10px; align-items:center;">
+      <div class="header-actions">
         <button type="button" class="btn-theme-toggle" id="btn-theme-toggle" onclick="toggleThemeMode()"
           title="Switch between Light Mode and Dark Mode">
           <span id="theme-toggle-icon">🌙</span>
@@ -481,7 +482,12 @@
                 from the <strong>Medicine master list</strong>.
               </span>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-sync-master-catalog" class="btn btn-sm btn-outline"
+                onclick="syncCatalogFromReferenceSheet()"
+                title="Sync DCI Codes & Descriptions from 2026 INVENTORY D/M into the Medicine master catalog tab">
+                🔄 Sync from Master
+              </button>
               <button type="button" id="btn-banner-add-catalog" class="btn btn-sm btn-primary"
                 onclick="openAddMasterCatalogModal()"
                 title="Register a new medicine directly into the Medicine master catalog tab">
@@ -495,17 +501,16 @@
           </div>
 
           <!-- Baseline Master (Column AM) Quick Fetch Bar -->
-          <div
-            style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:10px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div class="baseline-fetch-bar">
             <div style="display:flex; align-items:center; gap:8px;">
               <span style="font-size:16px;">📥</span>
-              <span style="font-size:12px; color:#166534;">
+              <span style="font-size:12px;">
                 <strong>Import Starting Balance from Master (Column AM):</strong> Enter or select a DCI Code to
                 auto-load its starting stock as <em>PENDING COUNT</em>.
               </span>
             </div>
             <button type="button" id="btn-fetch-baseline" class="btn btn-sm btn-outline"
-              style="border-color:#86efac; color:#15803d; background:#ffffff;"
+              style="border-color:rgba(16,185,129,0.45); color:#059669;"
               onclick="fetchBaselineStockFromReferenceSheet()"
               title="Read Column AM starting stock for selected item code">
               ⚡ Fetch Column AM Balance
@@ -596,7 +601,7 @@
             </div>
           </div>
 
-          <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:12px;">
+          <div class="form-grid-3">
             <div class="form-group">
               <label class="form-label" for="add-qty">Storage Quantity (<span id="add-qty-uom-hint">Units</span>)
                 *</label>
@@ -924,7 +929,7 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:10px;">
+        <div class="form-grid-3">
           <div class="form-group">
             <label class="form-label">Storage Qty</label>
             <input type="number" id="edit-qty" class="form-input" min="0">

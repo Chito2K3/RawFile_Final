@@ -98,6 +98,7 @@ function onOpen() {
     .addItem('➖ Quick Stock-Out / Dispense', 'showStockOutDialog')
     .addItem('➕ Add Medicine or New Batch', 'showAddBatchDialog')
     .addItem('📑 Register Item in Master Formulary', 'showAddCatalogDialog')
+    .addItem('🔄 Sync Medicine Catalog from 2026 INVENTORY D/M', 'syncMasterCatalogFromReferenceSheetMenu')
     .addItem('🔄 Restock 0-Qty Items', 'showRestockDialog')
     .addSeparator()
     .addItem('📋 View Stock-Out Audit Log', 'openLogSheet')
@@ -477,9 +478,67 @@ function migrateSheetToOptionA() {
  */
 function getInventoryData() {
   try {
-    const info = getInventorySheetInfo();
+    let info = getInventorySheetInfo();
     const rows = [];
     const ssTz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+
+    // AppSheet-style UNIQUEID() Hardening: Auto-ensure 'BATCH ID' column & stamp permanent BID-XXXXXXXX on unstamped rows
+    if (info.values.length > 1) {
+      let needsBatchIdStamp = (info.colBatchId === -1);
+      if (!needsBatchIdStamp) {
+        for (let r = 1; r < info.values.length; r++) {
+          const cVal = String(info.values[r][info.colCode] || '').trim();
+          const bVal = String(info.values[r][info.colBatchId] || '').trim();
+          if (cVal && !bVal) {
+            needsBatchIdStamp = true;
+            break;
+          }
+        }
+      }
+
+      if (needsBatchIdStamp) {
+        const stampLock = LockService.getScriptLock();
+        if (stampLock.tryLock(3000)) {
+          try {
+            info = getInventorySheetInfo();
+            let batchCol = info.colBatchId;
+            if (batchCol === -1) {
+              batchCol = info.values[0].length;
+              info.sheet.getRange(1, batchCol + 1)
+                .setValue('BATCH ID')
+                .setFontWeight('bold')
+                .setHorizontalAlignment('center');
+              info.colBatchId = batchCol;
+            }
+            const usedIds = new Set();
+            const batchColOut = [];
+            let stampedAny = false;
+            for (let r = 1; r < info.values.length; r++) {
+              const cVal = String(info.values[r][info.colCode] || '').trim();
+              let curBid = batchCol < info.values[r].length ? String(info.values[r][batchCol] || '').trim() : '';
+              if (cVal && (!curBid || usedIds.has(curBid))) {
+                do {
+                  curBid = generateUniqueBatchId();
+                } while (usedIds.has(curBid));
+                stampedAny = true;
+              }
+              if (curBid) usedIds.add(curBid);
+              batchColOut.push([curBid]);
+              info.values[r][batchCol] = curBid;
+            }
+            if (stampedAny && batchColOut.length > 0) {
+              info.sheet.getRange(2, batchCol + 1, batchColOut.length, 1)
+                .setValues(batchColOut)
+                .setHorizontalAlignment('center');
+            }
+          } catch (stampErr) {
+            // Non-fatal if user has read-only view permissions; fallback IDs still work
+          } finally {
+            stampLock.releaseLock();
+          }
+        }
+      }
+    }
 
     for (let i = 1; i < info.values.length; i++) {
       const row = info.values[i];
@@ -1122,7 +1181,7 @@ function recordStockOut(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000); // 30-second atomic lock to prevent race conditions among mobile users
   try {
-    const { batchId, rowIndex, itemCode, qtyOut, dateOut, remarks, isConsolidated, rowIndices } = payload || {};
+    const { batchId, batchIds, rowIndex, itemCode, qtyOut, dateOut, remarks, isConsolidated, rowIndices } = payload || {};
     const deductQty = parseFloat(qtyOut);
 
     if (isNaN(deductQty) || deductQty <= 0) {
@@ -1135,29 +1194,67 @@ function recordStockOut(payload) {
     const values = sheet.getDataRange().getValues();
     const ssTz = sheet.getParent().getSpreadsheetTimeZone();
     const cleanDateOut = String(dateOut || Utilities.formatDate(new Date(), ssTz, 'yyyy-MM-dd')).trim();
+    const expectedCode = String(itemCode || '').trim().toUpperCase();
 
-    // CASE 1: Consolidated Multi-Batch Stock-Out (Cascades across physical sub-batches in row order)
-    if (isConsolidated && Array.isArray(rowIndices) && rowIndices.length > 1) {
-      const subBatches = [];
-      for (let rIdx of rowIndices) {
-        if (rIdx <= values.length) {
-          const rData = values[rIdx - 1];
-          const rawQ = rData[info.colQty];
-          const q = typeof rawQ === 'number' ? rawQ : (parseFloat(String(rawQ).replace(/[^0-9.-]/g, '')) || 0);
-          const rawP = info.colPrice !== -1 ? rData[info.colPrice] : 0;
-          const p = typeof rawP === 'number' ? rawP : (parseFloat(String(rawP).replace(/[^0-9.-]/g, '')) || 0);
+    // CASE 1: Consolidated Multi-Batch Stock-Out (AppSheet-style BATCH_ID resolution + row-order cascade)
+    if (isConsolidated && ((Array.isArray(batchIds) && batchIds.length > 1) || (Array.isArray(rowIndices) && rowIndices.length > 1))) {
+      const resolvedRowSet = new Set();
 
-          subBatches.push({
-            rowIndex: rIdx,
-            itemCode: String(rData[info.colCode] || '').trim(),
-            desc: String(rData[info.colDesc] || '').trim(),
-            brand: info.colBrand !== -1 ? String(rData[info.colBrand] || '').trim() : '',
-            uom: info.colUom !== -1 ? String(rData[info.colUom] || '').trim() : '',
-            expDate: normalizeExpiryString(rData[info.colExp], ssTz),
-            price: p,
-            qty: q
-          });
+      // Primary: Resolve each sub-batch by immutable BATCH ID (immune to concurrent row insertions above)
+      if (Array.isArray(batchIds) && batchIds.length > 0 && info.colBatchId !== -1) {
+        const bidToRow = new Map();
+        for (let r = 1; r < values.length; r++) {
+          const bid = String(values[r][info.colBatchId] || '').trim();
+          if (bid && !bidToRow.has(bid)) bidToRow.set(bid, r + 1);
         }
+        for (let targetBid of batchIds) {
+          const cleanBid = String(targetBid || '').trim();
+          if (cleanBid && bidToRow.has(cleanBid)) {
+            const rNum = bidToRow.get(cleanBid);
+            const rCode = String(values[rNum - 1][info.colCode] || '').trim().toUpperCase();
+            if (!expectedCode || rCode === expectedCode) {
+              resolvedRowSet.add(rNum);
+            }
+          }
+        }
+      }
+
+      // Secondary Fallback: Verify rowIndices against expectedCode for any unstamped legacy sub-batches
+      if (resolvedRowSet.size === 0 && Array.isArray(rowIndices)) {
+        for (let rIdx of rowIndices) {
+          const rNum = parseInt(rIdx, 10);
+          if (rNum >= 2 && rNum <= values.length) {
+            const rCode = String(values[rNum - 1][info.colCode] || '').trim().toUpperCase();
+            if (!expectedCode || rCode === expectedCode) {
+              resolvedRowSet.add(rNum);
+            }
+          }
+        }
+      }
+
+      const orderedRows = Array.from(resolvedRowSet).sort((a, b) => a - b);
+      const subBatches = [];
+      for (let rIdx of orderedRows) {
+        const rData = values[rIdx - 1];
+        const rawQ = rData[info.colQty];
+        const q = parseSafeNumber_(rawQ);
+        const rawP = info.colPrice !== -1 ? rData[info.colPrice] : 0;
+        const p = parseSafeNumber_(rawP);
+
+        subBatches.push({
+          rowIndex: rIdx,
+          itemCode: String(rData[info.colCode] || '').trim(),
+          desc: String(rData[info.colDesc] || '').trim(),
+          brand: info.colBrand !== -1 ? String(rData[info.colBrand] || '').trim() : '',
+          uom: info.colUom !== -1 ? String(rData[info.colUom] || '').trim() : '',
+          expDate: normalizeExpiryString(rData[info.colExp], ssTz),
+          price: p,
+          qty: q
+        });
+      }
+
+      if (subBatches.length === 0) {
+        throw new Error(`Consolidated rows for [${itemCode}] shifted or were modified by another user. Please refresh the inventory.`);
       }
 
       const totalAvail = subBatches.reduce((sum, b) => sum + b.qty, 0);
@@ -2351,6 +2448,102 @@ function consolidateIdenticalSheetRows() {
  */
 
 /**
+ * Shared helper: Opens the external reference Google Sheet ('2026 INVENTORY D/M')
+ * and dynamically scans Rows 1-15 to detect the real header row (e.g. Row 5) and column indices.
+ */
+function getReferenceSheetParsed_() {
+  const refSs = SpreadsheetApp.openById(DCI_CONFIG.REFERENCE_SPREADSHEET_ID);
+  const sheets = refSs.getSheets();
+  let refSheet = null;
+
+  if (DCI_CONFIG.REFERENCE_SHEET_GID) {
+    for (let s of sheets) {
+      if (String(s.getSheetId()) === String(DCI_CONFIG.REFERENCE_SHEET_GID)) {
+        refSheet = s;
+        break;
+      }
+    }
+  }
+  if (!refSheet) refSheet = sheets[0];
+
+  const data = refSheet.getDataRange().getValues();
+  if (!data || data.length === 0) {
+    throw new Error("Reference sheet is empty.");
+  }
+
+  let headerRowIndex = 0;
+  let colDciCode = -1;
+  let colItemCode = -1;
+  let colDesc = -1;
+  let colPrice = -1;
+  const colQty = DCI_CONFIG.BASELINE_QTY_COL_INDEX; // Column AM is index 38
+
+  // Scan Rows 1-15 (0..14) to locate the real header row (e.g. Row 5 in '2026 INVENTORY D/M')
+  const maxScan = Math.min(data.length, 15);
+  for (let r = 0; r < maxScan; r++) {
+    const row = data[r];
+    let tmpDci = -1;
+    let tmpItem = -1;
+    let tmpDesc = -1;
+    let tmpPrice = -1;
+
+    for (let c = 0; c < row.length; c++) {
+      const h = String(row[c] || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      if (!h) continue;
+      if (h === 'DCI CODE' || h === 'DCI_CODE' || h === 'DCICODE') {
+        tmpDci = c;
+      } else if (tmpItem === -1 && (h === 'ITEM CODE' || h === 'ITEM_CODE' || h === 'CODE')) {
+        tmpItem = c;
+      }
+      if (tmpDesc === -1 && (h === 'ITEM DESCRIPTION' || h.includes('DESCRIPTION') || h.includes('GENERIC') || h === 'MEDICINE')) {
+        tmpDesc = c;
+      }
+      if (tmpPrice === -1 && (h.includes('ACQUISITION UNIT COST') || h.includes('ACQUISITION PRICE') || h.includes('UNIT COST') || h === 'UNIT PRICE' || h === 'ACQ. PRICE')) {
+        tmpPrice = c;
+      }
+    }
+
+    if ((tmpDci !== -1 || tmpItem !== -1) && tmpDesc !== -1) {
+      headerRowIndex = r;
+      colDciCode = tmpDci !== -1 ? tmpDci : tmpItem;
+      colItemCode = tmpItem;
+      colDesc = tmpDesc;
+      colPrice = tmpPrice;
+      break;
+    }
+  }
+
+  // Safe defaults matching '2026 INVENTORY D/M' layout if header labels were modified
+  if (colDciCode === -1) colDciCode = 2; // Column C (DCI CODE)
+  if (colDesc === -1) colDesc = 3;       // Column D (Item Description)
+
+  return {
+    sheet: refSheet,
+    sheetName: refSheet.getName(),
+    data: data,
+    headerRowIndex: headerRowIndex,
+    colDciCode: colDciCode,
+    colItemCode: colItemCode,
+    colDesc: colDesc,
+    colPrice: colPrice,
+    colQty: colQty
+  };
+}
+
+/**
+ * Safely parses numeric sheet cells (guarding against '-', blanks, or NaN serialization bugs)
+ */
+function parseSafeNumber_(rawVal) {
+  if (typeof rawVal === 'number') {
+    return isFinite(rawVal) ? rawVal : 0;
+  }
+  const cleaned = String(rawVal || '').replace(/[^0-9.-]/g, '');
+  if (!cleaned) return 0;
+  const parsed = parseFloat(cleaned);
+  return isFinite(parsed) ? parsed : 0;
+}
+
+/**
  * Fetches starting baseline stock from Column AM of the external reference Google Sheet
  * Spreadsheet ID: 1zLM0_lbs73MMEMgY-QeDOadVYMek8WJXPBxZyI5mvtM
  */
@@ -2359,79 +2552,224 @@ function fetchBaselineFromReferenceSheet(rawItemCode) {
     if (!rawItemCode) throw new Error("Item Code / DCI Code is required.");
     const targetCode = String(rawItemCode).trim().toUpperCase();
 
-    const refSs = SpreadsheetApp.openById(DCI_CONFIG.REFERENCE_SPREADSHEET_ID);
-    const sheets = refSs.getSheets();
-    let refSheet = null;
-
-    if (DCI_CONFIG.REFERENCE_SHEET_GID) {
-      for (let s of sheets) {
-        if (String(s.getSheetId()) === String(DCI_CONFIG.REFERENCE_SHEET_GID)) {
-          refSheet = s;
-          break;
-        }
-      }
-    }
-    if (!refSheet) refSheet = sheets[0];
-
-    const data = refSheet.getDataRange().getValues();
-    if (!data || data.length === 0) {
-      throw new Error("Reference sheet is empty.");
-    }
-
-    let colCode = 0;
-    let colDesc = 1;
-    let colQty = DCI_CONFIG.BASELINE_QTY_COL_INDEX; // Column AM is index 38
-
-    // Read header row
-    const headerRow = data[0];
-    for (let c = 0; c < headerRow.length; c++) {
-      const h = String(headerRow[c] || '').trim().toUpperCase();
-      if (h === 'ITEM CODE' || h === 'DCI CODE' || h === 'CODE') colCode = c;
-      if (h.includes('DESCRIPTION') || h.includes('GENERIC') || h === 'MEDICINE') colDesc = c;
-    }
+    const parsedRef = getReferenceSheetParsed_();
+    const { data, headerRowIndex, colDciCode, colItemCode, colDesc, colPrice, colQty, sheetName } = parsedRef;
 
     let foundRow = null;
     let foundRowIndex = -1;
-    for (let r = 1; r < data.length; r++) {
-      const rowVal = String(data[r][colCode] || '').trim().toUpperCase();
-      if (rowVal === targetCode) {
+
+    // Pass 1: Match by DCI CODE (Column C priority)
+    for (let r = headerRowIndex + 1; r < data.length; r++) {
+      const dciVal = String(data[r][colDciCode] || '').trim().toUpperCase();
+      if (dciVal && dciVal === targetCode) {
         foundRow = data[r];
         foundRowIndex = r + 1;
         break;
       }
     }
 
+    // Pass 2: Dual-code fallback — match by long Item Code (Column B) if user entered hospital item code
+    if (!foundRow && colItemCode !== -1 && colItemCode !== colDciCode) {
+      for (let r = headerRowIndex + 1; r < data.length; r++) {
+        const itemVal = String(data[r][colItemCode] || '').trim().toUpperCase();
+        if (itemVal && itemVal === targetCode) {
+          foundRow = data[r];
+          foundRowIndex = r + 1;
+          break;
+        }
+      }
+    }
+
     if (!foundRow) {
       return {
         success: false,
-        message: `Item Code [${targetCode}] was not found in the reference sheet.`
+        message: `Item Code [${targetCode}] was not found in the reference sheet (${sheetName}).`
       };
     }
 
+    const resolvedDciCode = String(foundRow[colDciCode] || '').trim().toUpperCase() || targetCode;
     const desc = String(foundRow[colDesc] || '').trim();
-    const rawQtyVal = foundRow.length > colQty ? foundRow[colQty] : 0;
-    let parsedQty = 0;
-    if (typeof rawQtyVal === 'number') {
-      parsedQty = rawQtyVal;
-    } else {
-      const s = String(rawQtyVal || '').replace(/[^0-9.-]/g, '');
-      parsedQty = s ? parseFloat(s) : 0;
+    const parsedQty = foundRow.length > colQty ? parseSafeNumber_(foundRow[colQty]) : 0;
+    const parsedPrice = (colPrice !== -1 && foundRow.length > colPrice) ? parseSafeNumber_(foundRow[colPrice]) : 0;
+
+    // Auto-enroll into local 'Medicine' master catalog tab if not yet registered
+    let enrolledInCatalog = false;
+    if (resolvedDciCode && desc) {
+      const enrollRes = addMedicineToMasterCatalog({
+        itemCode: resolvedDciCode,
+        itemDesc: desc
+      });
+      enrolledInCatalog = Boolean(enrollRes && enrollRes.success && !enrollRes.alreadyExisted);
     }
 
     return {
       success: true,
-      itemCode: targetCode,
+      itemCode: resolvedDciCode,
       itemDesc: desc,
       uom: inferUomFromDescription(desc),
       baselineQty: parsedQty,
+      acquisitionPrice: parsedPrice,
+      enrolledInCatalog: enrolledInCatalog,
       rowIndex: foundRowIndex,
-      sheetName: refSheet.getName()
+      sheetName: sheetName
     };
   } catch (err) {
     return {
       success: false,
       error: `Could not read reference sheet: ${err.message}`
     };
+  }
+}
+
+/**
+ * Syncs DCI Codes & Item Descriptions from external '2026 INVENTORY D/M' reference sheet
+ * into the local 'Medicine' master catalog tab using single-batch writes.
+ */
+function syncMasterCatalogFromReferenceSheet() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const parsedRef = getReferenceSheetParsed_();
+    const { data: refData, headerRowIndex, colDciCode, colDesc, sheetName: refSheetName } = parsedRef;
+
+    // Collect deduplicated [DCI CODE, ITEM DESCRIPTION] entries from reference sheet
+    const incomingMap = new Map();
+    for (let r = headerRowIndex + 1; r < refData.length; r++) {
+      const rawCode = String(refData[r][colDciCode] || '').trim().toUpperCase();
+      const rawDesc = String(refData[r][colDesc] || '').trim();
+      if (!rawCode || !rawDesc) continue;
+      if (rawCode === 'DCI CODE' || rawCode === 'ITEM CODE' || rawCode === 'CODE') continue;
+
+      if (!incomingMap.has(rawCode)) {
+        incomingMap.set(rawCode, rawDesc.toUpperCase());
+      }
+    }
+
+    if (incomingMap.size === 0) {
+      throw new Error(`No valid [DCI CODE, Item Description] rows found in '${refSheetName}'.`);
+    }
+
+    // Locate or create local 'Medicine' master catalog sheet
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let medSheet = null;
+    if (CONFIG.MASTER_DCI_SHEET_NAME) {
+      medSheet = ss.getSheetByName(CONFIG.MASTER_DCI_SHEET_NAME);
+    }
+    if (!medSheet) {
+      medSheet = ss.getSheetByName('Medicine') || ss.getSheetByName('medicine') || ss.getSheetByName('Sheet1') || ss.getSheetByName('Sheet 1');
+    }
+    if (!medSheet) {
+      const sheets = ss.getSheets();
+      for (let s of sheets) {
+        const sName = s.getName().trim().toLowerCase();
+        if (sName === 'medicine' || sName === 'medicines' || sName === 'sheet1' || sName === 'sheet 1' || sName.includes('catalog') || sName.includes('dci') || sName.includes('formulary')) {
+          medSheet = s;
+          break;
+        }
+      }
+    }
+    if (!medSheet) {
+      medSheet = ss.insertSheet('Medicine');
+      medSheet.getRange(1, 1, 1, 2).setValues([['DCI CODE', 'GENERIC DESCRIPTION & STRENGTH']])
+        .setFontWeight('bold')
+        .setBackground('#f3f4f6');
+      medSheet.setFrozenRows(1);
+    }
+
+    const existingData = medSheet.getDataRange().getValues();
+    let startRow = 0;
+    if (existingData.length > 0) {
+      const h0 = String(existingData[0][0] || '').trim().toUpperCase();
+      const h1 = String(existingData[0][1] || '').trim().toUpperCase();
+      if (h0.includes('CODE') || h1.includes('DESC')) {
+        startRow = 1;
+      }
+    }
+
+    // Index existing local codes: UPPERCASE -> { idxInExistingData, desc }
+    const existingIndex = new Map();
+    const descColumnValues = [];
+    for (let i = startRow; i < existingData.length; i++) {
+      const c = String(existingData[i][0] || '').trim().toUpperCase();
+      const d = String(existingData[i][1] || '').trim();
+      descColumnValues.push([d]);
+      if (c && !existingIndex.has(c)) {
+        existingIndex.set(c, { arrayOffset: i - startRow, desc: d });
+      }
+    }
+
+    const newRowsToAppend = [];
+    let updatedCount = 0;
+
+    incomingMap.forEach((incomingDesc, code) => {
+      if (!existingIndex.has(code)) {
+        newRowsToAppend.push([code, incomingDesc]);
+      } else {
+        const entry = existingIndex.get(code);
+        const normExisting = entry.desc.replace(/\s+/g, ' ').trim().toUpperCase();
+        const normIncoming = incomingDesc.replace(/\s+/g, ' ').trim().toUpperCase();
+        // Update description if local is blank or differs from master reference
+        if (normIncoming && normExisting !== normIncoming) {
+          descColumnValues[entry.arrayOffset][0] = incomingDesc;
+          updatedCount++;
+        }
+      }
+    });
+
+    // Single-batch update for modified descriptions in existing rows (no slow per-row setValue loop)
+    if (updatedCount > 0 && descColumnValues.length > 0) {
+      medSheet.getRange(startRow + 1, 2, descColumnValues.length, 1).setValues(descColumnValues);
+    }
+
+    // Single-batch append for brand-new DCI codes
+    if (newRowsToAppend.length > 0) {
+      const appendStartRow = Math.max(medSheet.getLastRow() + 1, startRow + 1);
+      medSheet.getRange(appendStartRow, 1, newRowsToAppend.length, 2)
+        .setValues(newRowsToAppend)
+        .setHorizontalAlignment('left');
+    }
+
+    // Build refreshed, sorted catalog list for immediate frontend state update
+    const refreshedCatalogRes = getMasterDciCatalog();
+    const catalog = (refreshedCatalogRes && refreshedCatalogRes.catalog) ? refreshedCatalogRes.catalog : [];
+
+    return {
+      success: true,
+      addedCount: newRowsToAppend.length,
+      updatedCount: updatedCount,
+      totalCount: catalog.length,
+      catalog: catalog,
+      sheetName: medSheet.getName(),
+      message: `Synced '${medSheet.getName()}' from '${refSheetName}': +${newRowsToAppend.length} new, ${updatedCount} updated (${catalog.length} total in catalog).`
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: `Catalog sync failed: ${err.message}`
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Google Sheets Menu wrapper for syncMasterCatalogFromReferenceSheet()
+ */
+function syncMasterCatalogFromReferenceSheetMenu() {
+  const ui = SpreadsheetApp.getUi();
+  const res = syncMasterCatalogFromReferenceSheet();
+  if (res && res.success) {
+    ui.alert(
+      '✅ Medicine Catalog Sync Complete',
+      `${res.message}\n\n• Newly Added Codes: ${res.addedCount}\n• Updated Descriptions: ${res.updatedCount}\n• Total Catalog Items: ${res.totalCount}`,
+      ui.ButtonSet.OK
+    );
+  } else {
+    ui.alert(
+      '❌ Catalog Sync Error',
+      (res && res.error) ? res.error : 'Unknown error occurred during catalog sync.',
+      ui.ButtonSet.OK
+    );
   }
 }
 
@@ -3216,19 +3554,44 @@ function deleteInventoryBatchAdmin(password, payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    const { batchId, rowIndex, rowIndices, itemCode } = payload || {};
+    const { batchId, batchIds, rowIndex, rowIndices, itemCode } = payload || {};
     const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
     const info = getInventorySheetInfo(targetGid);
     const sheet = info.sheet;
     const values = sheet.getDataRange().getValues();
     const expectedCode = String(itemCode || '').trim().toUpperCase();
 
-    // Multi-row consolidated deletion (delete bottom-to-top to prevent index shift)
-    if (Array.isArray(rowIndices) && rowIndices.length > 1) {
-      const validRows = rowIndices
-        .map(r => parseInt(r, 10))
-        .filter(r => r >= 2 && r <= values.length && String(values[r - 1][info.colCode] || '').trim().toUpperCase() === expectedCode)
-        .sort((a, b) => b - a);
+    // Multi-row consolidated deletion (resolve by BATCH_ID first, then delete bottom-to-top to prevent index shift)
+    if ((Array.isArray(batchIds) && batchIds.length > 1) || (Array.isArray(rowIndices) && rowIndices.length > 1)) {
+      const rowSet = new Set();
+
+      if (Array.isArray(batchIds) && batchIds.length > 0 && info.colBatchId !== -1) {
+        const bidMap = new Map();
+        for (let r = 1; r < values.length; r++) {
+          const bid = String(values[r][info.colBatchId] || '').trim();
+          if (bid && !bidMap.has(bid)) bidMap.set(bid, r + 1);
+        }
+        for (let b of batchIds) {
+          const cleanB = String(b || '').trim();
+          if (cleanB && bidMap.has(cleanB)) {
+            const rNum = bidMap.get(cleanB);
+            if (!expectedCode || String(values[rNum - 1][info.colCode] || '').trim().toUpperCase() === expectedCode) {
+              rowSet.add(rNum);
+            }
+          }
+        }
+      }
+
+      if (rowSet.size === 0 && Array.isArray(rowIndices)) {
+        for (let r of rowIndices) {
+          const rNum = parseInt(r, 10);
+          if (rNum >= 2 && rNum <= values.length && String(values[rNum - 1][info.colCode] || '').trim().toUpperCase() === expectedCode) {
+            rowSet.add(rNum);
+          }
+        }
+      }
+
+      const validRows = Array.from(rowSet).sort((a, b) => b - a);
 
       if (validRows.length === 0) {
         return { success: false, error: `Could not locate consolidated rows for [${itemCode}]. Please refresh.` };
