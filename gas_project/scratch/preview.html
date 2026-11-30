@@ -65,9 +65,8 @@
     padding: 0;
   }
 
-  html, body {
-    max-width: 100vw;
-    overflow-x: hidden;
+  html {
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
@@ -80,6 +79,7 @@
     transition: background-color 0.2s ease, color 0.2s ease;
     padding: 14px;
     min-height: 100vh;
+    max-width: 100%;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -815,13 +815,21 @@
 
   /* Forms & Card Layouts */
   .form-card {
-    background: #ffffff;
+    background: var(--bg-surface);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
-    padding: 24px;
-    max-width: 650px;
+    padding: 26px 28px;
+    max-width: 980px;
+    width: 100%;
     margin: 0 auto;
     box-shadow: var(--shadow-sm);
+  }
+
+  @media (max-width: 768px) {
+    .form-card {
+      padding: 16px 14px !important;
+      max-width: 100% !important;
+    }
   }
 
   .form-title {
@@ -997,20 +1005,49 @@
     color: var(--primary);
   }
 
-  /* Floating Dropdown Menu */
+  /* Floating Dropdown Menu — Full-Row Expanded & Multi-Line Readable */
   .combobox-dropdown {
     position: absolute;
-    top: calc(100% + 4px);
+    top: calc(100% + 6px);
     left: 0;
     right: 0;
-    background: #ffffff;
-    border: 1px solid var(--border-color);
-    border-radius: var(--radius-md);
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-    max-height: 280px;
+    background: var(--bg-surface);
+    border: 1.5px solid var(--primary-border);
+    border-radius: 12px;
+    box-shadow: 0 18px 38px -6px rgba(15, 23, 42, 0.22), 0 8px 16px -6px rgba(15, 23, 42, 0.12);
+    max-height: 380px;
     overflow-y: auto;
-    z-index: 100;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    z-index: 250;
     animation: dropdownPop 0.15s ease-out;
+  }
+
+  /* Desktop: Expand dropdown across BOTH columns of #dci-combobox-grid (~920px wide) */
+  @media (min-width: 769px) {
+    #dci-combobox-grid #dropdown-code {
+      left: 0;
+      right: auto;
+      width: calc(200% + 14px);
+    }
+
+    #dci-combobox-grid #dropdown-desc {
+      right: 0;
+      left: auto;
+      width: calc(200% + 14px);
+    }
+  }
+
+  /* Mobile: Full viewport width directly beneath active input */
+  @media (max-width: 768px) {
+    #dropdown-code,
+    #dropdown-desc,
+    .combobox-dropdown {
+      left: 0 !important;
+      right: 0 !important;
+      width: 100% !important;
+      max-height: 55vh !important;
+    }
   }
 
   @keyframes dropdownPop {
@@ -1028,31 +1065,34 @@
   .dropdown-header {
     position: sticky;
     top: 0;
-    background: #f8fafc;
+    background: var(--bg-subtle);
     border-bottom: 1px solid var(--border-color);
-    padding: 7px 12px;
+    padding: 9px 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     font-size: 11px;
     font-weight: 700;
-    color: var(--slate-600);
+    color: var(--text-secondary);
     z-index: 2;
   }
 
   .dropdown-title {
+    font-family: var(--font-heading);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    font-size: 10px;
-    color: var(--slate-500);
+    letter-spacing: 0.06em;
+    font-size: 10.5px;
+    color: var(--text-secondary);
   }
 
   .dropdown-count {
-    background: var(--slate-200);
-    color: var(--slate-700);
-    padding: 1px 6px;
-    border-radius: 10px;
-    font-size: 10px;
+    font-family: var(--font-mono);
+    background: rgba(2, 132, 199, 0.12);
+    color: var(--primary);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
   }
 
   .dropdown-list {
@@ -1061,15 +1101,15 @@
   }
 
   .dropdown-item {
-    padding: 9px 12px;
+    padding: 11px 14px;
     cursor: pointer;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
-    border-bottom: 1px solid #f1f5f9;
-    font-size: 12.5px;
-    transition: background 0.1s ease;
+    gap: 12px;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 13.5px;
+    transition: background 0.12s ease;
   }
 
   .dropdown-item:last-child {
@@ -1078,43 +1118,93 @@
 
   .dropdown-item:hover,
   .dropdown-item.focused {
-    background: #eff6ff;
-    color: #1e40af;
+    background: var(--bg-hover);
+    color: var(--text-primary);
   }
 
   .dropdown-item-code {
-    font-family: monospace;
+    font-family: var(--font-mono);
     font-weight: 700;
     font-size: 11.5px;
-    color: #2563eb;
-    background: #dbeafe;
-    padding: 2px 6px;
-    border-radius: 4px;
+    color: #0284c7;
+    background: rgba(2, 132, 199, 0.12);
+    border: 1px solid rgba(2, 132, 199, 0.24);
+    padding: 3px 8px;
+    border-radius: 6px;
     white-space: nowrap;
     flex-shrink: 0;
+    margin-top: 1px;
   }
 
   .dropdown-item:hover .dropdown-item-code,
   .dropdown-item.focused .dropdown-item-code {
-    background: #bfdbfe;
-    color: #1d4ed8;
+    background: rgba(2, 132, 199, 0.2);
+    color: #0369a1;
   }
 
   .dropdown-item-desc {
-    font-weight: 500;
-    color: #1e293b;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: normal;
+    word-break: break-word;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.42;
     flex: 1;
+    min-width: 0;
   }
 
   .dropdown-highlight {
-    background: #fef08a;
-    color: #854d0e;
-    font-weight: 700;
-    padding: 0 1px;
-    border-radius: 2px;
+    background: #fde047;
+    color: #713f12;
+    font-weight: 800;
+    padding: 0 2px;
+    border-radius: 3px;
+  }
+
+  [data-theme="dark"] .combobox-dropdown {
+    background: #131d33;
+    border-color: rgba(56, 189, 248, 0.35);
+    box-shadow: 0 20px 42px -6px rgba(0, 0, 0, 0.65);
+  }
+  [data-theme="dark"] .dropdown-header {
+    background: #192640;
+    border-color: #243554;
+  }
+  [data-theme="dark"] .dropdown-count {
+    background: rgba(56, 189, 248, 0.16);
+    color: #38bdf8;
+  }
+  [data-theme="dark"] .dropdown-item {
+    border-color: #20304d;
+  }
+  [data-theme="dark"] .dropdown-item:hover,
+  [data-theme="dark"] .dropdown-item.focused {
+    background: #1f3050;
+  }
+  [data-theme="dark"] .dropdown-item-code {
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.32);
+    color: #38bdf8;
+  }
+  [data-theme="dark"] .dropdown-item:hover .dropdown-item-code,
+  [data-theme="dark"] .dropdown-item.focused .dropdown-item-code {
+    background: rgba(56, 189, 248, 0.25);
+    color: #7dd3fc;
+  }
+  [data-theme="dark"] .dropdown-highlight {
+    background: rgba(250, 204, 21, 0.28);
+    color: #fef08a;
+  }
+  [data-theme="dark"] .dropdown-add-card {
+    background: rgba(16, 185, 129, 0.12);
+    border-top-color: rgba(16, 185, 129, 0.3);
+  }
+  [data-theme="dark"] .dropdown-add-card:hover {
+    background: rgba(16, 185, 129, 0.2);
+  }
+  [data-theme="dark"] .dropdown-add-title {
+    color: #34d399;
   }
 
   .dropdown-empty {
@@ -1508,11 +1598,13 @@
 
     .app-container {
       width: 100% !important;
-      max-width: 100vw !important;
+      max-width: 100% !important;
       border-radius: 0 !important;
       border: none !important;
       min-height: 100vh !important;
       box-shadow: none !important;
+      overflow-x: clip !important;
+      overflow-y: visible !important;
     }
 
     .app-header {
@@ -2338,6 +2430,326 @@
   [data-theme="dark"] .audit-remarks-toggle {
     color: #60a5fa;
   }
+
+  /* ==========================================================================
+     PROCUREMENT SOURCE FILTER PILL BAR & CATEGORY BADGES
+     (Regular, Consignment, Emergency Purchase, Donation, Others)
+     ========================================================================== */
+  .source-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+  }
+
+  .source-filter-label {
+    font-family: var(--font-heading);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    margin-right: 4px;
+    white-space: nowrap;
+  }
+
+  .source-pill {
+    font-family: var(--font-heading);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+
+  .source-pill:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+    border-color: #93c5fd;
+  }
+
+  .source-pill.active {
+    background: var(--primary);
+    color: #ffffff;
+    border-color: var(--primary);
+    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
+  }
+
+  .source-pill.src-consignment.active {
+    background: #6366f1;
+    border-color: #6366f1;
+    box-shadow: 0 2px 6px rgba(99, 102, 241, 0.25);
+  }
+
+  .source-pill.src-emergency.active {
+    background: #d97706;
+    border-color: #d97706;
+    box-shadow: 0 2px 6px rgba(217, 119, 6, 0.25);
+  }
+
+  .source-pill.src-donation.active {
+    background: #059669;
+    border-color: #059669;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.25);
+  }
+
+  .source-pill.src-others.active {
+    background: #475569;
+    border-color: #475569;
+    box-shadow: 0 2px 6px rgba(71, 85, 105, 0.25);
+  }
+
+  .source-pill-count {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+    color: inherit;
+  }
+
+  .source-pill.active .source-pill-count {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+  }
+
+  .source-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot-src-regular { background: #0284c7; }
+  .dot-src-consignment { background: #6366f1; }
+  .dot-src-emergency { background: #d97706; }
+  .dot-src-donation { background: #059669; }
+  .dot-src-others { background: #64748b; }
+
+  .source-pill.active .source-dot {
+    background: #ffffff;
+  }
+
+  /* Inline Procurement Category Badges on Rows, Cards & Dropdowns */
+  .badge-src-regular {
+    background: rgba(2, 132, 199, 0.11);
+    color: #0369a1;
+    border: 1px solid rgba(2, 132, 199, 0.24);
+  }
+  .badge-src-consignment {
+    background: rgba(99, 102, 241, 0.12);
+    color: #4f46e5;
+    border: 1px solid rgba(99, 102, 241, 0.26);
+  }
+  .badge-src-emergency {
+    background: rgba(217, 119, 6, 0.13);
+    color: #b45309;
+    border: 1px solid rgba(217, 119, 6, 0.28);
+  }
+  .badge-src-donation {
+    background: rgba(5, 150, 105, 0.12);
+    color: #047857;
+    border: 1px solid rgba(5, 150, 105, 0.26);
+  }
+  .badge-src-others {
+    background: rgba(100, 116, 139, 0.13);
+    color: #475569;
+    border: 1px solid rgba(100, 116, 139, 0.26);
+  }
+
+  /* Mobile Horizontal Touch Scroll for Source Filter Pills */
+  @media (max-width: 768px) {
+    .source-filter-bar {
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding: 8px 10px !important;
+    }
+    .source-filter-bar::-webkit-scrollbar {
+      display: none;
+    }
+    .source-filter-label {
+      display: none;
+    }
+  }
+
+  /* Dark Mode Source Pills & Category Badges */
+  [data-theme="dark"] .source-filter-bar {
+    background: #0f182b;
+    border-color: #243554;
+  }
+  [data-theme="dark"] .source-pill {
+    background: #131d33;
+    border-color: #263859;
+    color: #94a3b8;
+  }
+  [data-theme="dark"] .source-pill:hover {
+    background: #1c2b47;
+    color: #f1f5f9;
+  }
+  [data-theme="dark"] .source-pill-count {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  [data-theme="dark"] .source-pill.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.45);
+    color: #38bdf8;
+    box-shadow: none;
+  }
+  [data-theme="dark"] .source-pill.src-consignment.active {
+    background: rgba(129, 140, 248, 0.18);
+    border-color: rgba(129, 140, 248, 0.45);
+    color: #a5b4fc;
+  }
+  [data-theme="dark"] .source-pill.src-emergency.active {
+    background: rgba(251, 191, 36, 0.18);
+    border-color: rgba(251, 191, 36, 0.45);
+    color: #fcd34d;
+  }
+  [data-theme="dark"] .source-pill.src-donation.active {
+    background: rgba(52, 211, 153, 0.18);
+    border-color: rgba(52, 211, 153, 0.45);
+    color: #6ee7b7;
+  }
+  [data-theme="dark"] .source-pill.src-others.active {
+    background: rgba(148, 163, 184, 0.2);
+    border-color: rgba(148, 163, 184, 0.45);
+    color: #e2e8f0;
+  }
+  [data-theme="dark"] .source-pill.active .source-pill-count {
+    background: rgba(255, 255, 255, 0.14);
+    color: inherit;
+  }
+  [data-theme="dark"] .badge-src-regular {
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.3);
+  }
+  [data-theme="dark"] .badge-src-consignment {
+    background: rgba(129, 140, 248, 0.15);
+    color: #a5b4fc;
+    border-color: rgba(129, 140, 248, 0.32);
+  }
+  [data-theme="dark"] .badge-src-emergency {
+    background: rgba(251, 191, 36, 0.15);
+    color: #fcd34d;
+    border-color: rgba(251, 191, 36, 0.32);
+  }
+  [data-theme="dark"] .badge-src-donation {
+    background: rgba(52, 211, 153, 0.15);
+    color: #6ee7b7;
+    border-color: rgba(52, 211, 153, 0.32);
+  }
+  [data-theme="dark"] .badge-src-others {
+    background: rgba(148, 163, 184, 0.15);
+    color: #cbd5e1;
+    border-color: rgba(148, 163, 184, 0.3);
+  }
+
+  /* Accidental Back / Exit Confirmation Modal (Android & iPhone) */
+  .exit-unsaved-banner {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-top: 12px;
+    line-height: 1.45;
+  }
+  .exit-modal-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+  .exit-modal-actions .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    border-radius: 10px;
+  }
+  @media (min-width: 641px) {
+    .exit-modal-actions {
+      flex-direction: row-reverse;
+      justify-content: flex-start;
+    }
+    .exit-modal-actions .btn {
+      width: auto;
+      min-height: 38px;
+      padding: 8px 16px;
+    }
+  }
+  [data-theme="dark"] .exit-unsaved-banner {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+  }
+
+  /* Full-Screen Exited App View (Android & iPhone Safe Re-open without GAS Iframe Reload Blank) */
+  .exited-screen-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9980;
+    background: var(--bg-app-gradient);
+    background-color: var(--bg-app);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .exited-screen-card {
+    max-width: 400px;
+    width: 100%;
+    text-align: center;
+    padding: 30px 24px;
+    border-radius: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-lg);
+  }
+  .exited-screen-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--text-primary);
+    margin: 0 0 8px 0;
+  }
+  .exited-screen-subtitle {
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    margin: 0 0 20px 0;
+    line-height: 1.5;
+  }
+  .exited-reopen-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 46px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 10px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+  }
 </style>
 </head>
 
@@ -2523,6 +2935,40 @@
 
       <!-- TAB 1: INVENTORY & STOCK OUT -->
       <section id="tab-inventory" class="tab-pane active">
+        <!-- Procurement Source Filter Bar (View Selector) -->
+        <div class="source-filter-bar" id="inv-source-filter-bar">
+          <span class="source-filter-label">Source:</span>
+          <button type="button" class="source-pill active" data-src="ALL" onclick="setInventorySourceFilter('ALL')">
+            <span>All Sources</span>
+            <span class="source-pill-count" id="cnt-inv-ALL">0</span>
+          </button>
+          <button type="button" class="source-pill src-regular" data-src="REGULAR" onclick="setInventorySourceFilter('REGULAR')">
+            <span class="source-dot dot-src-regular"></span>
+            <span>Regular</span>
+            <span class="source-pill-count" id="cnt-inv-REGULAR">0</span>
+          </button>
+          <button type="button" class="source-pill src-consignment" data-src="CONSIGNMENT" onclick="setInventorySourceFilter('CONSIGNMENT')">
+            <span class="source-dot dot-src-consignment"></span>
+            <span>Consignment</span>
+            <span class="source-pill-count" id="cnt-inv-CONSIGNMENT">0</span>
+          </button>
+          <button type="button" class="source-pill src-emergency" data-src="EMERGENCY" onclick="setInventorySourceFilter('EMERGENCY')">
+            <span class="source-dot dot-src-emergency"></span>
+            <span>Emergency Purchase</span>
+            <span class="source-pill-count" id="cnt-inv-EMERGENCY">0</span>
+          </button>
+          <button type="button" class="source-pill src-donation" data-src="DONATION" onclick="setInventorySourceFilter('DONATION')">
+            <span class="source-dot dot-src-donation"></span>
+            <span>Donation</span>
+            <span class="source-pill-count" id="cnt-inv-DONATION">0</span>
+          </button>
+          <button type="button" class="source-pill src-others" data-src="OTHERS" onclick="setInventorySourceFilter('OTHERS')">
+            <span class="source-dot dot-src-others"></span>
+            <span>Others</span>
+            <span class="source-pill-count" id="cnt-inv-OTHERS">0</span>
+          </button>
+        </div>
+
         <!-- Search and Filter Bar -->
         <div class="filter-bar">
           <div class="search-box">
@@ -2845,8 +3291,42 @@
             </button>
           </div>
 
+          <!-- Procurement Source Selector for Master Catalog (Add Batch) -->
+          <div class="source-filter-bar" id="add-source-filter-bar" style="margin-bottom:14px;">
+            <span class="source-filter-label">Filter Catalog by Source:</span>
+            <button type="button" class="source-pill active" data-src="ALL" onclick="setAddSourceFilter('ALL', event)">
+              <span>All</span>
+              <span class="source-pill-count" id="cnt-cat-ALL">0</span>
+            </button>
+            <button type="button" class="source-pill src-regular" data-src="REGULAR" onclick="setAddSourceFilter('REGULAR', event)">
+              <span class="source-dot dot-src-regular"></span>
+              <span>Regular</span>
+              <span class="source-pill-count" id="cnt-cat-REGULAR">0</span>
+            </button>
+            <button type="button" class="source-pill src-consignment" data-src="CONSIGNMENT" onclick="setAddSourceFilter('CONSIGNMENT', event)">
+              <span class="source-dot dot-src-consignment"></span>
+              <span>Consignment</span>
+              <span class="source-pill-count" id="cnt-cat-CONSIGNMENT">0</span>
+            </button>
+            <button type="button" class="source-pill src-emergency" data-src="EMERGENCY" onclick="setAddSourceFilter('EMERGENCY', event)">
+              <span class="source-dot dot-src-emergency"></span>
+              <span>Emergency Purchase</span>
+              <span class="source-pill-count" id="cnt-cat-EMERGENCY">0</span>
+            </button>
+            <button type="button" class="source-pill src-donation" data-src="DONATION" onclick="setAddSourceFilter('DONATION', event)">
+              <span class="source-dot dot-src-donation"></span>
+              <span>Donation</span>
+              <span class="source-pill-count" id="cnt-cat-DONATION">0</span>
+            </button>
+            <button type="button" class="source-pill src-others" data-src="OTHERS" onclick="setAddSourceFilter('OTHERS', event)">
+              <span class="source-dot dot-src-others"></span>
+              <span>Others</span>
+              <span class="source-pill-count" id="cnt-cat-OTHERS">0</span>
+            </button>
+          </div>
+
           <!-- Dual Synchronized Searchable Comboboxes -->
-          <div class="form-grid-2">
+          <div class="form-grid-2" id="dci-combobox-grid">
             <!-- 1. DCI Item Code Combobox -->
             <div class="form-group" style="position:relative;">
               <label class="form-label" for="add-code">
@@ -3009,6 +3489,40 @@
             <input type="text" id="restock-search-input" class="search-input"
               placeholder="Search 0-qty items by code, name, or brand..." oninput="filterRestockTable()">
           </div>
+        </div>
+
+        <!-- Procurement Source Filter Bar (Restock 0-Qty Tab) -->
+        <div class="source-filter-bar" id="restock-source-filter-bar">
+          <span class="source-filter-label">Source:</span>
+          <button type="button" class="source-pill active" data-src="ALL" onclick="setRestockSourceFilter('ALL')">
+            <span>All Sources</span>
+            <span class="source-pill-count" id="cnt-rst-ALL">0</span>
+          </button>
+          <button type="button" class="source-pill src-regular" data-src="REGULAR" onclick="setRestockSourceFilter('REGULAR')">
+            <span class="source-dot dot-src-regular"></span>
+            <span>Regular</span>
+            <span class="source-pill-count" id="cnt-rst-REGULAR">0</span>
+          </button>
+          <button type="button" class="source-pill src-consignment" data-src="CONSIGNMENT" onclick="setRestockSourceFilter('CONSIGNMENT')">
+            <span class="source-dot dot-src-consignment"></span>
+            <span>Consignment</span>
+            <span class="source-pill-count" id="cnt-rst-CONSIGNMENT">0</span>
+          </button>
+          <button type="button" class="source-pill src-emergency" data-src="EMERGENCY" onclick="setRestockSourceFilter('EMERGENCY')">
+            <span class="source-dot dot-src-emergency"></span>
+            <span>Emergency Purchase</span>
+            <span class="source-pill-count" id="cnt-rst-EMERGENCY">0</span>
+          </button>
+          <button type="button" class="source-pill src-donation" data-src="DONATION" onclick="setRestockSourceFilter('DONATION')">
+            <span class="source-dot dot-src-donation"></span>
+            <span>Donation</span>
+            <span class="source-pill-count" id="cnt-rst-DONATION">0</span>
+          </button>
+          <button type="button" class="source-pill src-others" data-src="OTHERS" onclick="setRestockSourceFilter('OTHERS')">
+            <span class="source-dot dot-src-others"></span>
+            <span>Others</span>
+            <span class="source-pill-count" id="cnt-rst-OTHERS">0</span>
+          </button>
         </div>
 
         <div class="table-container">
@@ -3794,6 +4308,54 @@
     </div>
   </div>
 
+  <!-- MODAL: ACCIDENTAL BACK / EXIT APP CONFIRMATION (ANDROID & IPHONE) -->
+  <div id="modal-confirm-exit" class="modal-backdrop" style="display:none; z-index:9950;">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:18px;">🛡️</span>
+          <div class="modal-title" style="margin:0;">Exit Pharmacy Monitoring?</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="stayInAppFromExitModal()">✕</button>
+      </div>
+      <div class="modal-body" style="padding:18px 20px;">
+        <p style="font-size:13.5px; color:var(--text-primary); margin:0; line-height:1.5; font-weight:500;">
+          Are you sure you want to close and leave <strong>Pharmacy Expiry Monitoring</strong>?
+        </p>
+        <div id="exit-unsaved-banner" class="exit-unsaved-banner" style="display:none;">
+          ⚠️ You have unsaved entries or staged files on screen. Exiting now will discard your unsaved changes!
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div class="exit-modal-actions">
+          <button type="button" class="btn btn-primary" onclick="stayInAppFromExitModal()">
+            ✓ Stay in App
+          </button>
+          <button type="button" id="btn-exit-go-inventory" class="btn btn-outline" style="display:none;" onclick="goToInventoryFromExitModal()">
+            ← Back to Inventory
+          </button>
+          <button type="button" class="btn btn-outline" style="border-color:#fca5a5; color:#dc2626;" onclick="confirmExitApp()">
+            Yes, Exit App
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN EXITED SESSION VIEW (ANDROID & IPHONE SAFE RE-OPEN WITHOUT IFRAME BLANKING) -->
+  <div id="screen-exited-app" class="exited-screen-overlay" style="display:none;">
+    <div class="card exited-screen-card">
+      <div style="font-size:40px; line-height:1; margin-bottom:12px;">👋</div>
+      <h2 class="exited-screen-title">You Have Exited the App</h2>
+      <p class="exited-screen-subtitle">
+        Your session is safely closed. You may now close this browser tab or tap below to return.
+      </p>
+      <button type="button" id="btn-reopen-pharmacy-app" class="btn btn-primary exited-reopen-btn" onclick="reopenAppAfterExit()">
+        🔄 Re-open Pharmacy Monitoring
+      </button>
+    </div>
+  </div>
+
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
@@ -3812,8 +4374,92 @@
     loading: false,
     activeTab: 'tab-inventory',
     activeDropdown: null, // 'code' or 'desc' or null
-    focusedIndex: -1
+    focusedIndex: -1,
+    invSourceFilter: 'ALL',
+    addSourceFilter: 'ALL',
+    restockSourceFilter: 'ALL'
   };
+
+  // Classifies any ARMMC Item Code + Description into 1 of 5 mutually exclusive Procurement Sources
+  function getProcurementCategory(itemCode, itemDesc) {
+    const c = String(itemCode || '').trim().toUpperCase();
+    const d = String(itemDesc || '').trim();
+    if (c.startsWith('DMDON') || c.startsWith('DMCSP') || /^\(\s*(DON|DONCSP|DOH)\b/i.test(d)) {
+      return 'DONATION';
+    }
+    if (c.startsWith('DMEP') || /^\(\s*(EP|EMERGENCY)\b/i.test(d)) {
+      return 'EMERGENCY';
+    }
+    if (c.startsWith('DMC') || /^\(\s*(C|CONSIGNMENT)\s*\)/i.test(d)) {
+      return 'CONSIGNMENT';
+    }
+    if (c.startsWith('DMR')) {
+      return 'REGULAR';
+    }
+    return 'OTHERS';
+  }
+
+  function getProcurementBadgeHtml(cat, extraStyle) {
+    const st = extraStyle ? ` style="${extraStyle}"` : '';
+    if (cat === 'REGULAR') return `<span class="badge badge-src-regular"${st}>Regular</span>`;
+    if (cat === 'CONSIGNMENT') return `<span class="badge badge-src-consignment"${st}>Consignment</span>`;
+    if (cat === 'EMERGENCY') return `<span class="badge badge-src-emergency"${st}>EP</span>`;
+    if (cat === 'DONATION') return `<span class="badge badge-src-donation"${st}>Donation</span>`;
+    return `<span class="badge badge-src-others"${st}>Others</span>`;
+  }
+
+  function updateCategoryCountsInBar(prefix, list, codeGetter, descGetter) {
+    const counts = { ALL: 0, REGULAR: 0, CONSIGNMENT: 0, EMERGENCY: 0, DONATION: 0, OTHERS: 0 };
+    (list || []).forEach(it => {
+      counts.ALL++;
+      const cat = getProcurementCategory(codeGetter(it), descGetter(it));
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+    ['ALL', 'REGULAR', 'CONSIGNMENT', 'EMERGENCY', 'DONATION', 'OTHERS'].forEach(k => {
+      const el = document.getElementById(`cnt-${prefix}-${k}`);
+      if (el) el.textContent = counts[k].toLocaleString();
+    });
+  }
+
+  function setActivePillInBar(barId, selectedSrc) {
+    const bar = document.getElementById(barId);
+    if (!bar) return;
+    bar.querySelectorAll('.source-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.src === selectedSrc);
+    });
+  }
+
+  function setInventorySourceFilter(src) {
+    state.invSourceFilter = src || 'ALL';
+    setActivePillInBar('inv-source-filter-bar', state.invSourceFilter);
+    applyFilter();
+  }
+
+  function setRestockSourceFilter(src) {
+    state.restockSourceFilter = src || 'ALL';
+    setActivePillInBar('restock-source-filter-bar', state.restockSourceFilter);
+    filterRestockTable();
+  }
+
+  function setAddSourceFilter(src, event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    state.addSourceFilter = src || 'ALL';
+    setActivePillInBar('add-source-filter-bar', state.addSourceFilter);
+
+    const codeInput = document.getElementById('add-code');
+    const descInput = document.getElementById('add-desc');
+    if (state.activeDropdown === 'code') {
+      renderDropdownItems('code', codeInput ? codeInput.value.trim() : '');
+    } else if (state.activeDropdown === 'desc') {
+      renderDropdownItems('desc', descInput ? descInput.value.trim() : '');
+    } else if (descInput && descInput.value.trim()) {
+      openDropdown('desc');
+      renderDropdownItems('desc', descInput.value.trim());
+    }
+  }
 
   // On DOM Ready
   document.addEventListener('DOMContentLoaded', () => {
@@ -3822,6 +4468,7 @@
     loadInventory();
     initMonthPickers();
     initFileInjection();
+    initExitNavigationGuard();
     const addUomEl = document.getElementById('add-uom');
     if (addUomEl) {
       addUomEl.addEventListener('change', () => {
@@ -4175,14 +4822,20 @@
     }
   }
 
-  // Filter and Live Search Logic (Matches Code, Generic, Brand, Expiry)
+  // Filter and Live Search Logic (Matches Code, Generic, Brand, Expiry + Procurement Source)
   function applyFilter() {
     const query = (document.getElementById('search-input').value || '').toLowerCase().trim();
     const statusFilter = document.getElementById('filter-status').value;
+    const srcFilter = state.invSourceFilter || 'ALL';
 
     const sourceList = state.viewMode === 'CONSOLIDATED' ? (state.consolidatedItems || []) : (state.rawItems || []);
+    state.items = sourceList;
+    updateCategoryCountsInBar('inv', sourceList, i => i.itemCode, i => i.itemDesc);
 
     state.filteredItems = sourceList.filter(item => {
+      const itemCat = getProcurementCategory(item.itemCode, item.itemDesc);
+      if (srcFilter !== 'ALL' && itemCat !== srcFilter) return false;
+
       const matchQuery = !query ||
         item.itemCode.toLowerCase().includes(query) ||
         item.itemDesc.toLowerCase().includes(query) ||
@@ -4197,7 +4850,7 @@
       else if (statusFilter === 'PENDING_COUNT') matchStatus = item.expStatus === 'PENDING_COUNT';
       else if (statusFilter === 'NO_EXPIRY') matchStatus = item.expStatus === 'NO_EXPIRY';
       else if (statusFilter === 'ZERO') matchStatus = item.isZeroStock;
-      else if (statusFilter === 'DONATION') matchStatus = item.isDonation;
+      else if (statusFilter === 'DONATION') matchStatus = (item.isDonation || itemCat === 'DONATION');
 
       return matchQuery && matchStatus;
     });
@@ -4239,9 +4892,8 @@
         badgeHtml = `<span class="badge badge-neutral"><span class="status-dot dot-neutral"></span>${item.expDate}</span>`;
       }
 
-      const catBadge = item.isDonation
-        ? '<span class="badge badge-donation" style="margin-left:4px;">Donation</span>'
-        : '';
+      const itemProcCat = getProcurementCategory(item.itemCode, item.itemDesc);
+      const catBadge = getProcurementBadgeHtml(itemProcCat, 'margin-left:4px; font-size:10px; padding:1.5px 6px;');
 
       const brandBadge = item.brandName
         ? `<span class="badge badge-brand">${escapeHtml(item.brandName)}</span>`
@@ -5303,8 +5955,12 @@
   // --- RESTOCK TAB FILTER ---
   function filterRestockTable() {
     const query = (document.getElementById('restock-search-input')?.value || '').toLowerCase().trim();
-    const zeroItems = state.items.filter(i => {
-      if (!i.isZeroStock) return false;
+    const rstSrc = state.restockSourceFilter || 'ALL';
+    const allZeroItems = (state.items || []).filter(i => i.isZeroStock);
+    updateCategoryCountsInBar('rst', allZeroItems, i => i.itemCode, i => i.itemDesc);
+
+    const zeroItems = allZeroItems.filter(i => {
+      if (rstSrc !== 'ALL' && getProcurementCategory(i.itemCode, i.itemDesc) !== rstSrc) return false;
       if (!query) return true;
       return (i.itemCode || '').toLowerCase().includes(query) ||
         (i.itemDesc || '').toLowerCase().includes(query) ||
@@ -5891,10 +6547,12 @@
     document.addEventListener('click', (e) => {
       const wrapperCode = document.getElementById('combobox-code-wrapper');
       const wrapperDesc = document.getElementById('combobox-desc-wrapper');
+      const addSrcBar = document.getElementById('add-source-filter-bar');
       const inCode = wrapperCode && wrapperCode.contains(e.target);
       const inDesc = wrapperDesc && wrapperDesc.contains(e.target);
+      const inSrcBar = addSrcBar && addSrcBar.contains(e.target);
 
-      if (!inCode && !inDesc) {
+      if (!inCode && !inDesc && !inSrcBar) {
         closeAllDropdowns();
       }
     });
@@ -5915,7 +6573,12 @@
   }
 
   function findCatalogMatches(type, query) {
-    const catalog = state.masterCatalog || [];
+    const rawCatalog = state.masterCatalog || [];
+    const addSrc = state.addSourceFilter || 'ALL';
+    const catalog = addSrc === 'ALL'
+      ? rawCatalog
+      : rawCatalog.filter(it => getProcurementCategory(it.code, it.desc) === addSrc);
+
     const qRaw = (query || '').trim();
     if (!qRaw) return catalog;
 
@@ -6228,19 +6891,27 @@
     let itemsHtml = displayList.map((item, idx) => {
       const codeHtml = highlightText(item.code, qLower);
       const descHtml = highlightText(item.desc, qLower);
+      const itemCat = getProcurementCategory(item.code, item.desc);
+      const miniSrcBadge = getProcurementBadgeHtml(itemCat, 'font-size:10px; padding:2px 6px; margin-top:2px;');
 
       if (type === 'code') {
         return `
-          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
-            <span class="dropdown-item-code">${codeHtml}</span>
+          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              <span class="dropdown-item-code">${codeHtml}</span>
+              ${miniSrcBadge}
+            </div>
             <span class="dropdown-item-desc">${descHtml}</span>
           </div>
         `;
       } else {
         return `
-          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
+          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
             <span class="dropdown-item-desc">${descHtml}</span>
-            <span class="dropdown-item-code">${codeHtml}</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              ${miniSrcBadge}
+              <span class="dropdown-item-code">${codeHtml}</span>
+            </div>
           </div>
         `;
       }
@@ -6248,7 +6919,7 @@
 
     if (!hasExactMatch && (query || '').trim().length > 0) {
       itemsHtml += `
-        <div class="dropdown-add-card" onmousedown="event.preventDefault(); openAddMasterCatalogModal('${escapeJs(codeVal)}', '${escapeJs(descVal)}')">
+        <div class="dropdown-add-card" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); openAddMasterCatalogModal('${escapeJs(codeVal)}', '${escapeJs(descVal)}')">
           <div class="dropdown-add-badge">+</div>
           <div class="dropdown-add-content">
             <div class="dropdown-add-title">Add New Medicine to Master Catalog</div>
@@ -6437,10 +7108,12 @@
 
   function populateCatalogDatalists() {
     const badge = document.getElementById('catalog-count-badge');
-    if (!state.masterCatalog || state.masterCatalog.length === 0) return;
+    const catalog = state.masterCatalog || [];
+    updateCategoryCountsInBar('cat', catalog, c => c.code, c => c.desc);
+    if (catalog.length === 0) return;
 
     if (badge) {
-      badge.textContent = `${state.masterCatalog.length.toLocaleString()} in Catalog`;
+      badge.textContent = `${catalog.length.toLocaleString()} in Catalog`;
       badge.style.display = 'inline-block';
     }
   }
@@ -8133,6 +8806,250 @@
         }
       }, 300);
     }
+  }
+
+  // ============================================================================
+  // ANDROID & IPHONE ACCIDENTAL BACK / EXIT NAVIGATION GUARD
+  // ============================================================================
+  let _exitGuardInitialized = false;
+  let _exitGuardTouchArmed = false;
+  let _allowImmediateExit = false;
+  let _lastBackInterceptMs = 0;
+
+  function hasUnsavedWorkOnScreen() {
+    const addIds = ['add-code', 'add-desc', 'add-brand', 'add-qty', 'add-price'];
+    for (let i = 0; i < addIds.length; i++) {
+      const el = document.getElementById(addIds[i]);
+      if (el && String(el.value || '').trim() !== '') return true;
+    }
+    if (typeof injectionState !== 'undefined' && Array.isArray(injectionState.parsedRecords) && injectionState.parsedRecords.length > 0) {
+      return true;
+    }
+    const progModal = document.getElementById('modal-injection-progress');
+    if (progModal && progModal.style.display && progModal.style.display !== 'none') {
+      return true;
+    }
+    return false;
+  }
+
+  function pushProtectiveHistoryEntry() {
+    if (_allowImmediateExit) return;
+    try {
+      if (typeof google !== 'undefined' && google.script && google.script.history && typeof google.script.history.push === 'function') {
+        google.script.history.push({ appGuard: true, ts: Date.now() }, null, 'app');
+      } else if (window.history && typeof window.history.pushState === 'function') {
+        window.history.pushState({ appGuard: true, ts: Date.now() }, '', window.location.href);
+      }
+    } catch (err) {
+      // Ignore sandbox security edge cases
+    }
+  }
+
+  function closeOpenFloatingPopupsIfAny() {
+    // 1. Check combobox dropdowns or month pickers first
+    const dropCode = document.getElementById('dropdown-code');
+    const dropDesc = document.getElementById('dropdown-desc');
+    if ((dropCode && dropCode.style.display !== 'none') || (dropDesc && dropDesc.style.display !== 'none')) {
+      closeAllDropdowns();
+      return true;
+    }
+    const openPickers = document.querySelectorAll('.month-picker-popup');
+    for (let i = 0; i < openPickers.length; i++) {
+      if (openPickers[i].style.display && openPickers[i].style.display !== 'none') {
+        openPickers[i].style.display = 'none';
+        return true;
+      }
+    }
+
+    // 2. Check open modals (excluding active injection progress & exit modal itself)
+    const modals = document.querySelectorAll('.modal-backdrop');
+    for (let i = modals.length - 1; i >= 0; i--) {
+      const m = modals[i];
+      if (!m.style.display || m.style.display === 'none') continue;
+      if (m.id === 'modal-confirm-exit' || m.id === 'modal-injection-progress') continue;
+      m.style.display = 'none';
+      return true;
+    }
+    return false;
+  }
+
+  function handleBackNavigationIntercept() {
+    if (_allowImmediateExit) {
+      try { window.history.back(); } catch (e) {}
+      return;
+    }
+
+    const now = Date.now();
+    if (now - _lastBackInterceptMs < 220) return;
+    _lastBackInterceptMs = now;
+
+    // Immediately re-arm history buffer so another Back press cannot slip past
+    pushProtectiveHistoryEntry();
+
+    // Do not allow Back to interrupt an active Sheets batch write
+    const progModal = document.getElementById('modal-injection-progress');
+    if (progModal && progModal.style.display && progModal.style.display !== 'none') {
+      showToast('Please wait — File Injection is currently saving to Google Sheets.', 'warning');
+      return;
+    }
+
+    // If exit confirmation is already open, keep it open on nervous double-tap
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal && exitModal.style.display && exitModal.style.display !== 'none') {
+      return;
+    }
+
+    // Native mobile feel: if a dropdown or modal is open, close it first instead of prompting exit
+    if (closeOpenFloatingPopupsIfAny()) {
+      return;
+    }
+
+    openExitConfirmModal();
+  }
+
+  function openExitConfirmModal() {
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (!exitModal) return;
+
+    const unsavedBanner = document.getElementById('exit-unsaved-banner');
+    if (unsavedBanner) {
+      unsavedBanner.style.display = hasUnsavedWorkOnScreen() ? 'block' : 'none';
+    }
+
+    const goInvBtn = document.getElementById('btn-exit-go-inventory');
+    if (goInvBtn) {
+      goInvBtn.style.display = (state.activeTab && state.activeTab !== 'tab-inventory') ? 'inline-flex' : 'none';
+    }
+
+    exitModal.style.display = 'flex';
+  }
+
+  function stayInAppFromExitModal() {
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal) exitModal.style.display = 'none';
+    pushProtectiveHistoryEntry();
+  }
+
+  function goToInventoryFromExitModal() {
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal) exitModal.style.display = 'none';
+    switchTab('tab-inventory');
+    pushProtectiveHistoryEntry();
+  }
+
+  function showExitedAppScreen() {
+    // Close any open modals or dropdowns cleanly without destroying DOM
+    closeAllDropdowns();
+    const modals = document.querySelectorAll('.modal-backdrop');
+    for (let i = 0; i < modals.length; i++) {
+      modals[i].style.display = 'none';
+    }
+
+    const appContainer = document.querySelector('.app-container');
+    if (appContainer) appContainer.style.display = 'none';
+
+    const exitedScreen = document.getElementById('screen-exited-app');
+    if (exitedScreen) exitedScreen.style.display = 'flex';
+
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+
+  let _lastReopenMs = 0;
+
+  function reopenAppAfterExit(evt) {
+    if (evt && typeof evt.preventDefault === 'function' && evt.type === 'touchend') {
+      evt.preventDefault();
+    }
+    const now = Date.now();
+    if (now - _lastReopenMs < 400) return;
+    _lastReopenMs = now;
+
+    _allowImmediateExit = false;
+    _exitGuardTouchArmed = true;
+
+    const exitedScreen = document.getElementById('screen-exited-app');
+    if (exitedScreen) exitedScreen.style.display = 'none';
+
+    const appContainer = document.querySelector('.app-container');
+    if (appContainer) appContainer.style.display = '';
+
+    // Re-arm Android & iPhone Back-button protection immediately
+    pushProtectiveHistoryEntry();
+
+    // Refresh inventory data from Google Sheets cleanly inside the live GAS session
+    loadInventory();
+    showToast('Welcome back — syncing latest inventory.', 'success');
+  }
+
+  function confirmExitApp() {
+    _allowImmediateExit = true;
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal) exitModal.style.display = 'none';
+
+    try { window.close(); } catch (e) {}
+    try { window.history.go(-2); } catch (e) {
+      try { window.history.back(); } catch (e2) {}
+    }
+
+    // Fallback if opened as a standalone mobile tab (Android Chrome / iPhone Safari) with no prior history
+    setTimeout(() => {
+      if (document.visibilityState !== 'hidden') {
+        showExitedAppScreen();
+      }
+    }, 350);
+  }
+
+  function initExitNavigationGuard() {
+    if (_exitGuardInitialized) return;
+    _exitGuardInitialized = true;
+
+    // 1. Arm initial protective history state on load
+    pushProtectiveHistoryEntry();
+
+    // 2. Re-arm on first user gesture (required by Android Chrome Back-Button Intervention & iOS Safari)
+    const armOnFirstGesture = () => {
+      if (_exitGuardTouchArmed || _allowImmediateExit) return;
+      _exitGuardTouchArmed = true;
+      pushProtectiveHistoryEntry();
+    };
+    ['touchend', 'click', 'keydown'].forEach(evtName => {
+      document.addEventListener(evtName, armOnFirstGesture, { passive: true, once: true });
+    });
+
+    // 3. Listen to top-level Google Apps Script history changes (Android '<' & iPhone Back / Swipe-Back)
+    if (typeof google !== 'undefined' && google.script && google.script.history && typeof google.script.history.setChangeHandler === 'function') {
+      google.script.history.setChangeHandler(() => {
+        handleBackNavigationIntercept();
+      });
+    }
+
+    // 4. Listen to standard browser popstate (standalone / preview / direct webview fallback)
+    window.addEventListener('popstate', () => {
+      handleBackNavigationIntercept();
+    });
+
+    // 5. Bind instant touch + click response on Re-open button (iOS Safari & Android Chrome)
+    const reopenBtn = document.getElementById('btn-reopen-pharmacy-app');
+    if (reopenBtn) {
+      reopenBtn.addEventListener('touchend', reopenAppAfterExit, { passive: false });
+    }
+
+    // 6. Restore cleanly if iPhone Safari / Android Chrome restores tab from bfcache
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && _allowImmediateExit) {
+        reopenAppAfterExit();
+      }
+    });
+
+    // 7. Native tab-close / reload prompt when unsaved form inputs or staged files exist
+    window.addEventListener('beforeunload', (e) => {
+      if (_allowImmediateExit) return;
+      if (hasUnsavedWorkOnScreen()) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    });
   }
 
 </script>

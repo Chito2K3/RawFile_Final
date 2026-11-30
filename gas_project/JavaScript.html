@@ -13,8 +13,92 @@
     loading: false,
     activeTab: 'tab-inventory',
     activeDropdown: null, // 'code' or 'desc' or null
-    focusedIndex: -1
+    focusedIndex: -1,
+    invSourceFilter: 'ALL',
+    addSourceFilter: 'ALL',
+    restockSourceFilter: 'ALL'
   };
+
+  // Classifies any ARMMC Item Code + Description into 1 of 5 mutually exclusive Procurement Sources
+  function getProcurementCategory(itemCode, itemDesc) {
+    const c = String(itemCode || '').trim().toUpperCase();
+    const d = String(itemDesc || '').trim();
+    if (c.startsWith('DMDON') || c.startsWith('DMCSP') || /^\(\s*(DON|DONCSP|DOH)\b/i.test(d)) {
+      return 'DONATION';
+    }
+    if (c.startsWith('DMEP') || /^\(\s*(EP|EMERGENCY)\b/i.test(d)) {
+      return 'EMERGENCY';
+    }
+    if (c.startsWith('DMC') || /^\(\s*(C|CONSIGNMENT)\s*\)/i.test(d)) {
+      return 'CONSIGNMENT';
+    }
+    if (c.startsWith('DMR')) {
+      return 'REGULAR';
+    }
+    return 'OTHERS';
+  }
+
+  function getProcurementBadgeHtml(cat, extraStyle) {
+    const st = extraStyle ? ` style="${extraStyle}"` : '';
+    if (cat === 'REGULAR') return `<span class="badge badge-src-regular"${st}>Regular</span>`;
+    if (cat === 'CONSIGNMENT') return `<span class="badge badge-src-consignment"${st}>Consignment</span>`;
+    if (cat === 'EMERGENCY') return `<span class="badge badge-src-emergency"${st}>EP</span>`;
+    if (cat === 'DONATION') return `<span class="badge badge-src-donation"${st}>Donation</span>`;
+    return `<span class="badge badge-src-others"${st}>Others</span>`;
+  }
+
+  function updateCategoryCountsInBar(prefix, list, codeGetter, descGetter) {
+    const counts = { ALL: 0, REGULAR: 0, CONSIGNMENT: 0, EMERGENCY: 0, DONATION: 0, OTHERS: 0 };
+    (list || []).forEach(it => {
+      counts.ALL++;
+      const cat = getProcurementCategory(codeGetter(it), descGetter(it));
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+    ['ALL', 'REGULAR', 'CONSIGNMENT', 'EMERGENCY', 'DONATION', 'OTHERS'].forEach(k => {
+      const el = document.getElementById(`cnt-${prefix}-${k}`);
+      if (el) el.textContent = counts[k].toLocaleString();
+    });
+  }
+
+  function setActivePillInBar(barId, selectedSrc) {
+    const bar = document.getElementById(barId);
+    if (!bar) return;
+    bar.querySelectorAll('.source-pill').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.src === selectedSrc);
+    });
+  }
+
+  function setInventorySourceFilter(src) {
+    state.invSourceFilter = src || 'ALL';
+    setActivePillInBar('inv-source-filter-bar', state.invSourceFilter);
+    applyFilter();
+  }
+
+  function setRestockSourceFilter(src) {
+    state.restockSourceFilter = src || 'ALL';
+    setActivePillInBar('restock-source-filter-bar', state.restockSourceFilter);
+    filterRestockTable();
+  }
+
+  function setAddSourceFilter(src, event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    state.addSourceFilter = src || 'ALL';
+    setActivePillInBar('add-source-filter-bar', state.addSourceFilter);
+
+    const codeInput = document.getElementById('add-code');
+    const descInput = document.getElementById('add-desc');
+    if (state.activeDropdown === 'code') {
+      renderDropdownItems('code', codeInput ? codeInput.value.trim() : '');
+    } else if (state.activeDropdown === 'desc') {
+      renderDropdownItems('desc', descInput ? descInput.value.trim() : '');
+    } else if (descInput && descInput.value.trim()) {
+      openDropdown('desc');
+      renderDropdownItems('desc', descInput.value.trim());
+    }
+  }
 
   // On DOM Ready
   document.addEventListener('DOMContentLoaded', () => {
@@ -23,6 +107,7 @@
     loadInventory();
     initMonthPickers();
     initFileInjection();
+    initExitNavigationGuard();
     const addUomEl = document.getElementById('add-uom');
     if (addUomEl) {
       addUomEl.addEventListener('change', () => {
@@ -376,14 +461,20 @@
     }
   }
 
-  // Filter and Live Search Logic (Matches Code, Generic, Brand, Expiry)
+  // Filter and Live Search Logic (Matches Code, Generic, Brand, Expiry + Procurement Source)
   function applyFilter() {
     const query = (document.getElementById('search-input').value || '').toLowerCase().trim();
     const statusFilter = document.getElementById('filter-status').value;
+    const srcFilter = state.invSourceFilter || 'ALL';
 
     const sourceList = state.viewMode === 'CONSOLIDATED' ? (state.consolidatedItems || []) : (state.rawItems || []);
+    state.items = sourceList;
+    updateCategoryCountsInBar('inv', sourceList, i => i.itemCode, i => i.itemDesc);
 
     state.filteredItems = sourceList.filter(item => {
+      const itemCat = getProcurementCategory(item.itemCode, item.itemDesc);
+      if (srcFilter !== 'ALL' && itemCat !== srcFilter) return false;
+
       const matchQuery = !query ||
         item.itemCode.toLowerCase().includes(query) ||
         item.itemDesc.toLowerCase().includes(query) ||
@@ -398,7 +489,7 @@
       else if (statusFilter === 'PENDING_COUNT') matchStatus = item.expStatus === 'PENDING_COUNT';
       else if (statusFilter === 'NO_EXPIRY') matchStatus = item.expStatus === 'NO_EXPIRY';
       else if (statusFilter === 'ZERO') matchStatus = item.isZeroStock;
-      else if (statusFilter === 'DONATION') matchStatus = item.isDonation;
+      else if (statusFilter === 'DONATION') matchStatus = (item.isDonation || itemCat === 'DONATION');
 
       return matchQuery && matchStatus;
     });
@@ -440,9 +531,8 @@
         badgeHtml = `<span class="badge badge-neutral"><span class="status-dot dot-neutral"></span>${item.expDate}</span>`;
       }
 
-      const catBadge = item.isDonation
-        ? '<span class="badge badge-donation" style="margin-left:4px;">Donation</span>'
-        : '';
+      const itemProcCat = getProcurementCategory(item.itemCode, item.itemDesc);
+      const catBadge = getProcurementBadgeHtml(itemProcCat, 'margin-left:4px; font-size:10px; padding:1.5px 6px;');
 
       const brandBadge = item.brandName
         ? `<span class="badge badge-brand">${escapeHtml(item.brandName)}</span>`
@@ -1504,8 +1594,12 @@
   // --- RESTOCK TAB FILTER ---
   function filterRestockTable() {
     const query = (document.getElementById('restock-search-input')?.value || '').toLowerCase().trim();
-    const zeroItems = state.items.filter(i => {
-      if (!i.isZeroStock) return false;
+    const rstSrc = state.restockSourceFilter || 'ALL';
+    const allZeroItems = (state.items || []).filter(i => i.isZeroStock);
+    updateCategoryCountsInBar('rst', allZeroItems, i => i.itemCode, i => i.itemDesc);
+
+    const zeroItems = allZeroItems.filter(i => {
+      if (rstSrc !== 'ALL' && getProcurementCategory(i.itemCode, i.itemDesc) !== rstSrc) return false;
       if (!query) return true;
       return (i.itemCode || '').toLowerCase().includes(query) ||
         (i.itemDesc || '').toLowerCase().includes(query) ||
@@ -2092,10 +2186,12 @@
     document.addEventListener('click', (e) => {
       const wrapperCode = document.getElementById('combobox-code-wrapper');
       const wrapperDesc = document.getElementById('combobox-desc-wrapper');
+      const addSrcBar = document.getElementById('add-source-filter-bar');
       const inCode = wrapperCode && wrapperCode.contains(e.target);
       const inDesc = wrapperDesc && wrapperDesc.contains(e.target);
+      const inSrcBar = addSrcBar && addSrcBar.contains(e.target);
 
-      if (!inCode && !inDesc) {
+      if (!inCode && !inDesc && !inSrcBar) {
         closeAllDropdowns();
       }
     });
@@ -2116,7 +2212,12 @@
   }
 
   function findCatalogMatches(type, query) {
-    const catalog = state.masterCatalog || [];
+    const rawCatalog = state.masterCatalog || [];
+    const addSrc = state.addSourceFilter || 'ALL';
+    const catalog = addSrc === 'ALL'
+      ? rawCatalog
+      : rawCatalog.filter(it => getProcurementCategory(it.code, it.desc) === addSrc);
+
     const qRaw = (query || '').trim();
     if (!qRaw) return catalog;
 
@@ -2429,19 +2530,27 @@
     let itemsHtml = displayList.map((item, idx) => {
       const codeHtml = highlightText(item.code, qLower);
       const descHtml = highlightText(item.desc, qLower);
+      const itemCat = getProcurementCategory(item.code, item.desc);
+      const miniSrcBadge = getProcurementBadgeHtml(itemCat, 'font-size:10px; padding:2px 6px; margin-top:2px;');
 
       if (type === 'code') {
         return `
-          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
-            <span class="dropdown-item-code">${codeHtml}</span>
+          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              <span class="dropdown-item-code">${codeHtml}</span>
+              ${miniSrcBadge}
+            </div>
             <span class="dropdown-item-desc">${descHtml}</span>
           </div>
         `;
       } else {
         return `
-          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
+          <div class="dropdown-item" data-index="${idx}" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); selectDciItem('${escapeJs(item.code)}', '${escapeJs(item.desc)}')">
             <span class="dropdown-item-desc">${descHtml}</span>
-            <span class="dropdown-item-code">${codeHtml}</span>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              ${miniSrcBadge}
+              <span class="dropdown-item-code">${codeHtml}</span>
+            </div>
           </div>
         `;
       }
@@ -2449,7 +2558,7 @@
 
     if (!hasExactMatch && (query || '').trim().length > 0) {
       itemsHtml += `
-        <div class="dropdown-add-card" onmousedown="event.preventDefault(); openAddMasterCatalogModal('${escapeJs(codeVal)}', '${escapeJs(descVal)}')">
+        <div class="dropdown-add-card" onmousedown="event.preventDefault()" onclick="event.stopPropagation(); openAddMasterCatalogModal('${escapeJs(codeVal)}', '${escapeJs(descVal)}')">
           <div class="dropdown-add-badge">+</div>
           <div class="dropdown-add-content">
             <div class="dropdown-add-title">Add New Medicine to Master Catalog</div>
@@ -2638,10 +2747,12 @@
 
   function populateCatalogDatalists() {
     const badge = document.getElementById('catalog-count-badge');
-    if (!state.masterCatalog || state.masterCatalog.length === 0) return;
+    const catalog = state.masterCatalog || [];
+    updateCategoryCountsInBar('cat', catalog, c => c.code, c => c.desc);
+    if (catalog.length === 0) return;
 
     if (badge) {
-      badge.textContent = `${state.masterCatalog.length.toLocaleString()} in Catalog`;
+      badge.textContent = `${catalog.length.toLocaleString()} in Catalog`;
       badge.style.display = 'inline-block';
     }
   }
@@ -4334,6 +4445,250 @@
         }
       }, 300);
     }
+  }
+
+  // ============================================================================
+  // ANDROID & IPHONE ACCIDENTAL BACK / EXIT NAVIGATION GUARD
+  // ============================================================================
+  let _exitGuardInitialized = false;
+  let _exitGuardTouchArmed = false;
+  let _allowImmediateExit = false;
+  let _lastBackInterceptMs = 0;
+
+  function hasUnsavedWorkOnScreen() {
+    const addIds = ['add-code', 'add-desc', 'add-brand', 'add-qty', 'add-price'];
+    for (let i = 0; i < addIds.length; i++) {
+      const el = document.getElementById(addIds[i]);
+      if (el && String(el.value || '').trim() !== '') return true;
+    }
+    if (typeof injectionState !== 'undefined' && Array.isArray(injectionState.parsedRecords) && injectionState.parsedRecords.length > 0) {
+      return true;
+    }
+    const progModal = document.getElementById('modal-injection-progress');
+    if (progModal && progModal.style.display && progModal.style.display !== 'none') {
+      return true;
+    }
+    return false;
+  }
+
+  function pushProtectiveHistoryEntry() {
+    if (_allowImmediateExit) return;
+    try {
+      if (typeof google !== 'undefined' && google.script && google.script.history && typeof google.script.history.push === 'function') {
+        google.script.history.push({ appGuard: true, ts: Date.now() }, null, 'app');
+      } else if (window.history && typeof window.history.pushState === 'function') {
+        window.history.pushState({ appGuard: true, ts: Date.now() }, '', window.location.href);
+      }
+    } catch (err) {
+      // Ignore sandbox security edge cases
+    }
+  }
+
+  function closeOpenFloatingPopupsIfAny() {
+    // 1. Check combobox dropdowns or month pickers first
+    const dropCode = document.getElementById('dropdown-code');
+    const dropDesc = document.getElementById('dropdown-desc');
+    if ((dropCode && dropCode.style.display !== 'none') || (dropDesc && dropDesc.style.display !== 'none')) {
+      closeAllDropdowns();
+      return true;
+    }
+    const openPickers = document.querySelectorAll('.month-picker-popup');
+    for (let i = 0; i < openPickers.length; i++) {
+      if (openPickers[i].style.display && openPickers[i].style.display !== 'none') {
+        openPickers[i].style.display = 'none';
+        return true;
+      }
+    }
+
+    // 2. Check open modals (excluding active injection progress & exit modal itself)
+    const modals = document.querySelectorAll('.modal-backdrop');
+    for (let i = modals.length - 1; i >= 0; i--) {
+      const m = modals[i];
+      if (!m.style.display || m.style.display === 'none') continue;
+      if (m.id === 'modal-confirm-exit' || m.id === 'modal-injection-progress') continue;
+      m.style.display = 'none';
+      return true;
+    }
+    return false;
+  }
+
+  function handleBackNavigationIntercept() {
+    if (_allowImmediateExit) {
+      try { window.history.back(); } catch (e) {}
+      return;
+    }
+
+    const now = Date.now();
+    if (now - _lastBackInterceptMs < 220) return;
+    _lastBackInterceptMs = now;
+
+    // Immediately re-arm history buffer so another Back press cannot slip past
+    pushProtectiveHistoryEntry();
+
+    // Do not allow Back to interrupt an active Sheets batch write
+    const progModal = document.getElementById('modal-injection-progress');
+    if (progModal && progModal.style.display && progModal.style.display !== 'none') {
+      showToast('Please wait — File Injection is currently saving to Google Sheets.', 'warning');
+      return;
+    }
+
+    // If exit confirmation is already open, keep it open on nervous double-tap
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal && exitModal.style.display && exitModal.style.display !== 'none') {
+      return;
+    }
+
+    // Native mobile feel: if a dropdown or modal is open, close it first instead of prompting exit
+    if (closeOpenFloatingPopupsIfAny()) {
+      return;
+    }
+
+    openExitConfirmModal();
+  }
+
+  function openExitConfirmModal() {
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (!exitModal) return;
+
+    const unsavedBanner = document.getElementById('exit-unsaved-banner');
+    if (unsavedBanner) {
+      unsavedBanner.style.display = hasUnsavedWorkOnScreen() ? 'block' : 'none';
+    }
+
+    const goInvBtn = document.getElementById('btn-exit-go-inventory');
+    if (goInvBtn) {
+      goInvBtn.style.display = (state.activeTab && state.activeTab !== 'tab-inventory') ? 'inline-flex' : 'none';
+    }
+
+    exitModal.style.display = 'flex';
+  }
+
+  function stayInAppFromExitModal() {
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal) exitModal.style.display = 'none';
+    pushProtectiveHistoryEntry();
+  }
+
+  function goToInventoryFromExitModal() {
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal) exitModal.style.display = 'none';
+    switchTab('tab-inventory');
+    pushProtectiveHistoryEntry();
+  }
+
+  function showExitedAppScreen() {
+    // Close any open modals or dropdowns cleanly without destroying DOM
+    closeAllDropdowns();
+    const modals = document.querySelectorAll('.modal-backdrop');
+    for (let i = 0; i < modals.length; i++) {
+      modals[i].style.display = 'none';
+    }
+
+    const appContainer = document.querySelector('.app-container');
+    if (appContainer) appContainer.style.display = 'none';
+
+    const exitedScreen = document.getElementById('screen-exited-app');
+    if (exitedScreen) exitedScreen.style.display = 'flex';
+
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+
+  let _lastReopenMs = 0;
+
+  function reopenAppAfterExit(evt) {
+    if (evt && typeof evt.preventDefault === 'function' && evt.type === 'touchend') {
+      evt.preventDefault();
+    }
+    const now = Date.now();
+    if (now - _lastReopenMs < 400) return;
+    _lastReopenMs = now;
+
+    _allowImmediateExit = false;
+    _exitGuardTouchArmed = true;
+
+    const exitedScreen = document.getElementById('screen-exited-app');
+    if (exitedScreen) exitedScreen.style.display = 'none';
+
+    const appContainer = document.querySelector('.app-container');
+    if (appContainer) appContainer.style.display = '';
+
+    // Re-arm Android & iPhone Back-button protection immediately
+    pushProtectiveHistoryEntry();
+
+    // Refresh inventory data from Google Sheets cleanly inside the live GAS session
+    loadInventory();
+    showToast('Welcome back — syncing latest inventory.', 'success');
+  }
+
+  function confirmExitApp() {
+    _allowImmediateExit = true;
+    const exitModal = document.getElementById('modal-confirm-exit');
+    if (exitModal) exitModal.style.display = 'none';
+
+    try { window.close(); } catch (e) {}
+    try { window.history.go(-2); } catch (e) {
+      try { window.history.back(); } catch (e2) {}
+    }
+
+    // Fallback if opened as a standalone mobile tab (Android Chrome / iPhone Safari) with no prior history
+    setTimeout(() => {
+      if (document.visibilityState !== 'hidden') {
+        showExitedAppScreen();
+      }
+    }, 350);
+  }
+
+  function initExitNavigationGuard() {
+    if (_exitGuardInitialized) return;
+    _exitGuardInitialized = true;
+
+    // 1. Arm initial protective history state on load
+    pushProtectiveHistoryEntry();
+
+    // 2. Re-arm on first user gesture (required by Android Chrome Back-Button Intervention & iOS Safari)
+    const armOnFirstGesture = () => {
+      if (_exitGuardTouchArmed || _allowImmediateExit) return;
+      _exitGuardTouchArmed = true;
+      pushProtectiveHistoryEntry();
+    };
+    ['touchend', 'click', 'keydown'].forEach(evtName => {
+      document.addEventListener(evtName, armOnFirstGesture, { passive: true, once: true });
+    });
+
+    // 3. Listen to top-level Google Apps Script history changes (Android '<' & iPhone Back / Swipe-Back)
+    if (typeof google !== 'undefined' && google.script && google.script.history && typeof google.script.history.setChangeHandler === 'function') {
+      google.script.history.setChangeHandler(() => {
+        handleBackNavigationIntercept();
+      });
+    }
+
+    // 4. Listen to standard browser popstate (standalone / preview / direct webview fallback)
+    window.addEventListener('popstate', () => {
+      handleBackNavigationIntercept();
+    });
+
+    // 5. Bind instant touch + click response on Re-open button (iOS Safari & Android Chrome)
+    const reopenBtn = document.getElementById('btn-reopen-pharmacy-app');
+    if (reopenBtn) {
+      reopenBtn.addEventListener('touchend', reopenAppAfterExit, { passive: false });
+    }
+
+    // 6. Restore cleanly if iPhone Safari / Android Chrome restores tab from bfcache
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && _allowImmediateExit) {
+        reopenAppAfterExit();
+      }
+    });
+
+    // 7. Native tab-close / reload prompt when unsaved form inputs or staged files exist
+    window.addEventListener('beforeunload', (e) => {
+      if (_allowImmediateExit) return;
+      if (hasUnsavedWorkOnScreen()) {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    });
   }
 
 </script>

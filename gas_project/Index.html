@@ -195,6 +195,40 @@
 
       <!-- TAB 1: INVENTORY & STOCK OUT -->
       <section id="tab-inventory" class="tab-pane active">
+        <!-- Procurement Source Filter Bar (View Selector) -->
+        <div class="source-filter-bar" id="inv-source-filter-bar">
+          <span class="source-filter-label">Source:</span>
+          <button type="button" class="source-pill active" data-src="ALL" onclick="setInventorySourceFilter('ALL')">
+            <span>All Sources</span>
+            <span class="source-pill-count" id="cnt-inv-ALL">0</span>
+          </button>
+          <button type="button" class="source-pill src-regular" data-src="REGULAR" onclick="setInventorySourceFilter('REGULAR')">
+            <span class="source-dot dot-src-regular"></span>
+            <span>Regular</span>
+            <span class="source-pill-count" id="cnt-inv-REGULAR">0</span>
+          </button>
+          <button type="button" class="source-pill src-consignment" data-src="CONSIGNMENT" onclick="setInventorySourceFilter('CONSIGNMENT')">
+            <span class="source-dot dot-src-consignment"></span>
+            <span>Consignment</span>
+            <span class="source-pill-count" id="cnt-inv-CONSIGNMENT">0</span>
+          </button>
+          <button type="button" class="source-pill src-emergency" data-src="EMERGENCY" onclick="setInventorySourceFilter('EMERGENCY')">
+            <span class="source-dot dot-src-emergency"></span>
+            <span>Emergency Purchase</span>
+            <span class="source-pill-count" id="cnt-inv-EMERGENCY">0</span>
+          </button>
+          <button type="button" class="source-pill src-donation" data-src="DONATION" onclick="setInventorySourceFilter('DONATION')">
+            <span class="source-dot dot-src-donation"></span>
+            <span>Donation</span>
+            <span class="source-pill-count" id="cnt-inv-DONATION">0</span>
+          </button>
+          <button type="button" class="source-pill src-others" data-src="OTHERS" onclick="setInventorySourceFilter('OTHERS')">
+            <span class="source-dot dot-src-others"></span>
+            <span>Others</span>
+            <span class="source-pill-count" id="cnt-inv-OTHERS">0</span>
+          </button>
+        </div>
+
         <!-- Search and Filter Bar -->
         <div class="filter-bar">
           <div class="search-box">
@@ -517,8 +551,42 @@
             </button>
           </div>
 
+          <!-- Procurement Source Selector for Master Catalog (Add Batch) -->
+          <div class="source-filter-bar" id="add-source-filter-bar" style="margin-bottom:14px;">
+            <span class="source-filter-label">Filter Catalog by Source:</span>
+            <button type="button" class="source-pill active" data-src="ALL" onclick="setAddSourceFilter('ALL', event)">
+              <span>All</span>
+              <span class="source-pill-count" id="cnt-cat-ALL">0</span>
+            </button>
+            <button type="button" class="source-pill src-regular" data-src="REGULAR" onclick="setAddSourceFilter('REGULAR', event)">
+              <span class="source-dot dot-src-regular"></span>
+              <span>Regular</span>
+              <span class="source-pill-count" id="cnt-cat-REGULAR">0</span>
+            </button>
+            <button type="button" class="source-pill src-consignment" data-src="CONSIGNMENT" onclick="setAddSourceFilter('CONSIGNMENT', event)">
+              <span class="source-dot dot-src-consignment"></span>
+              <span>Consignment</span>
+              <span class="source-pill-count" id="cnt-cat-CONSIGNMENT">0</span>
+            </button>
+            <button type="button" class="source-pill src-emergency" data-src="EMERGENCY" onclick="setAddSourceFilter('EMERGENCY', event)">
+              <span class="source-dot dot-src-emergency"></span>
+              <span>Emergency Purchase</span>
+              <span class="source-pill-count" id="cnt-cat-EMERGENCY">0</span>
+            </button>
+            <button type="button" class="source-pill src-donation" data-src="DONATION" onclick="setAddSourceFilter('DONATION', event)">
+              <span class="source-dot dot-src-donation"></span>
+              <span>Donation</span>
+              <span class="source-pill-count" id="cnt-cat-DONATION">0</span>
+            </button>
+            <button type="button" class="source-pill src-others" data-src="OTHERS" onclick="setAddSourceFilter('OTHERS', event)">
+              <span class="source-dot dot-src-others"></span>
+              <span>Others</span>
+              <span class="source-pill-count" id="cnt-cat-OTHERS">0</span>
+            </button>
+          </div>
+
           <!-- Dual Synchronized Searchable Comboboxes -->
-          <div class="form-grid-2">
+          <div class="form-grid-2" id="dci-combobox-grid">
             <!-- 1. DCI Item Code Combobox -->
             <div class="form-group" style="position:relative;">
               <label class="form-label" for="add-code">
@@ -681,6 +749,40 @@
             <input type="text" id="restock-search-input" class="search-input"
               placeholder="Search 0-qty items by code, name, or brand..." oninput="filterRestockTable()">
           </div>
+        </div>
+
+        <!-- Procurement Source Filter Bar (Restock 0-Qty Tab) -->
+        <div class="source-filter-bar" id="restock-source-filter-bar">
+          <span class="source-filter-label">Source:</span>
+          <button type="button" class="source-pill active" data-src="ALL" onclick="setRestockSourceFilter('ALL')">
+            <span>All Sources</span>
+            <span class="source-pill-count" id="cnt-rst-ALL">0</span>
+          </button>
+          <button type="button" class="source-pill src-regular" data-src="REGULAR" onclick="setRestockSourceFilter('REGULAR')">
+            <span class="source-dot dot-src-regular"></span>
+            <span>Regular</span>
+            <span class="source-pill-count" id="cnt-rst-REGULAR">0</span>
+          </button>
+          <button type="button" class="source-pill src-consignment" data-src="CONSIGNMENT" onclick="setRestockSourceFilter('CONSIGNMENT')">
+            <span class="source-dot dot-src-consignment"></span>
+            <span>Consignment</span>
+            <span class="source-pill-count" id="cnt-rst-CONSIGNMENT">0</span>
+          </button>
+          <button type="button" class="source-pill src-emergency" data-src="EMERGENCY" onclick="setRestockSourceFilter('EMERGENCY')">
+            <span class="source-dot dot-src-emergency"></span>
+            <span>Emergency Purchase</span>
+            <span class="source-pill-count" id="cnt-rst-EMERGENCY">0</span>
+          </button>
+          <button type="button" class="source-pill src-donation" data-src="DONATION" onclick="setRestockSourceFilter('DONATION')">
+            <span class="source-dot dot-src-donation"></span>
+            <span>Donation</span>
+            <span class="source-pill-count" id="cnt-rst-DONATION">0</span>
+          </button>
+          <button type="button" class="source-pill src-others" data-src="OTHERS" onclick="setRestockSourceFilter('OTHERS')">
+            <span class="source-dot dot-src-others"></span>
+            <span>Others</span>
+            <span class="source-pill-count" id="cnt-rst-OTHERS">0</span>
+          </button>
         </div>
 
         <div class="table-container">
@@ -1463,6 +1565,54 @@
         <button type="button" class="btn btn-outline" onclick="closeModal('modal-admin-delete')">Cancel</button>
         <button type="button" id="btn-confirm-admin-delete" class="btn btn-danger" onclick="submitAdminDelete()">🗑️ Confirm Delete</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ACCIDENTAL BACK / EXIT APP CONFIRMATION (ANDROID & IPHONE) -->
+  <div id="modal-confirm-exit" class="modal-backdrop" style="display:none; z-index:9950;">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="font-size:18px;">🛡️</span>
+          <div class="modal-title" style="margin:0;">Exit Pharmacy Monitoring?</div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="stayInAppFromExitModal()">✕</button>
+      </div>
+      <div class="modal-body" style="padding:18px 20px;">
+        <p style="font-size:13.5px; color:var(--text-primary); margin:0; line-height:1.5; font-weight:500;">
+          Are you sure you want to close and leave <strong>Pharmacy Expiry Monitoring</strong>?
+        </p>
+        <div id="exit-unsaved-banner" class="exit-unsaved-banner" style="display:none;">
+          ⚠️ You have unsaved entries or staged files on screen. Exiting now will discard your unsaved changes!
+        </div>
+      </div>
+      <div class="modal-footer">
+        <div class="exit-modal-actions">
+          <button type="button" class="btn btn-primary" onclick="stayInAppFromExitModal()">
+            ✓ Stay in App
+          </button>
+          <button type="button" id="btn-exit-go-inventory" class="btn btn-outline" style="display:none;" onclick="goToInventoryFromExitModal()">
+            ← Back to Inventory
+          </button>
+          <button type="button" class="btn btn-outline" style="border-color:#fca5a5; color:#dc2626;" onclick="confirmExitApp()">
+            Yes, Exit App
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN EXITED SESSION VIEW (ANDROID & IPHONE SAFE RE-OPEN WITHOUT IFRAME BLANKING) -->
+  <div id="screen-exited-app" class="exited-screen-overlay" style="display:none;">
+    <div class="card exited-screen-card">
+      <div style="font-size:40px; line-height:1; margin-bottom:12px;">👋</div>
+      <h2 class="exited-screen-title">You Have Exited the App</h2>
+      <p class="exited-screen-subtitle">
+        Your session is safely closed. You may now close this browser tab or tap below to return.
+      </p>
+      <button type="button" id="btn-reopen-pharmacy-app" class="btn btn-primary exited-reopen-btn" onclick="reopenAppAfterExit()">
+        🔄 Re-open Pharmacy Monitoring
+      </button>
     </div>
   </div>
 
