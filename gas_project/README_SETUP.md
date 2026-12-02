@@ -1,6 +1,22 @@
 # 🏥 Pharmacy Expiry Monitoring (Amang Rodriguez Memorial Medical Center)
 
-This custom Google Apps Script application connects directly to the ARMMC pharmacy inventory spreadsheet to monitor expiration dates (2026/2027/2028+), track batch deliveries with distinct **Brand Names** and **Acquisition Prices**, record stock-out dispensations with financial impact, restock 0-quantity items, and automatically group new batches below existing medicines.
+This Google Apps Script application powers **3 dedicated ARMMC Pharmacy Editions** from a **single unified codebase**, using **3 separate Google Spreadsheets** for fast concurrency, isolated audit logs, and division-level staff permissions—while syncing from the shared **`2026 INVENTORY D/M`** Master Formulary:
+
+1. **🏢 Edition 1 — Warehouse (`WAREHOUSE`)**: Bulk reserve, supplier/DOH deliveries, and warehouse issuance (existing workbook default).
+2. **🏥 Edition 2 — Storage (`STORAGE`)**: Central pharmacy storage inventory & daily `ISSUANCE_STORAGE_CLEANED` FEFO deductions.
+3. **💊 Edition 3 — Dispensing (`DISPENSING`)**: Frontline patient dispensing (`CONSUMPTION_COMBINED_CLEANED` + `ISSUANCE_DISPENSING_CLEANED`).
+
+### ⚡ Quick Setup for All 3 Editions
+1. Create (or open) each division's dedicated Google Sheet:
+   * **Warehouse**: Your existing workbook (defaults to `1. Warehouse` automatically).
+   * **Storage**: Create a new Google Sheet named `ARMMC Pharmacy - Storage Inventory`.
+   * **Dispensing**: Create a new Google Sheet named `ARMMC Pharmacy - Dispensing Inventory`.
+2. In each sheet, open **Extensions > Apps Script** and paste the **exact same 4 files** (`Code.gs`, `Index.html`, `Styles.html`, `JavaScript.html`).
+3. Set the workbook's edition in **either** way:
+   * **From Google Sheets Menu**: `🏥 Pharmacy Monitoring` > `⚙️ App Edition` > choose **Warehouse**, **Storage**, or **Dispensing**; **OR**
+   * **From Web App Header**: Click the edition pill (`1. 🏢 WAREHOUSE ▾`) next to the title, select the edition, and enter the Admin Password (`Ph@rmacy123` or `Stor@age321`).
+4. In new Storage/Dispensing sheets, click **`🔄 Sync from Master`** inside **Add Medicine / New Batch** to auto-populate the `Medicine` catalog tab from `2026 INVENTORY D/M` in one click.
+5. *(Optional)* Paste your 3 deployed `/exec` URLs into `CONFIG.SIBLING_APP_URLS` at the top of `Code.gs` to enable 1-click cross-app jumping inside the edition modal.
 
 ---
 

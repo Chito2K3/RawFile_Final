@@ -27,8 +27,16 @@
         </div>
         <div style="min-width:0;">
           <div class="header-institution">AMANG RODRIGUEZ MEMORIAL MEDICAL CENTER</div>
-          <h1 class="header-title">Pharmacy Expiry Monitoring</h1>
-          <p class="header-subtitle">Hospital Storage Inventory, FEFO Expiry Tracking, Brand Management & Dispensing</p>
+          <div class="header-title-row">
+            <h1 class="header-title" id="app-header-title">Pharmacy Warehouse Monitoring</h1>
+            <button type="button" class="division-edition-pill" id="btn-division-edition-pill"
+              onclick="openDivisionSwitcherModal()"
+              title="Active App Edition — Click to switch edition (1. Warehouse / 2. Storage / 3. Dispensing)">
+              <span id="division-pill-text">🏢 WAREHOUSE</span>
+              <span style="font-size:9px; opacity:0.8;">▾</span>
+            </button>
+          </div>
+          <p class="header-subtitle" id="app-header-subtitle">Hospital Bulk Reserve, Supplier Deliveries, FEFO Expiry Tracking &amp; Issuance</p>
         </div>
       </div>
       <div class="header-actions">
@@ -84,7 +92,7 @@
         </div>
         <div>
           <div class="stat-value" id="stat-total-qty">0 units</div>
-          <div class="stat-label">Total Storage Units</div>
+          <div class="stat-label" id="stat-label-total-units">Total Warehouse Units</div>
         </div>
       </div>
       <div class="stat-card critical">
@@ -300,7 +308,7 @@
                 <th>Generic Description</th>
                 <th style="width:130px;">Brand Name</th>
                 <th style="width:85px; text-align:center;">UOM</th>
-                <th style="width:110px; text-align:right;">Storage Qty</th>
+                <th style="width:110px; text-align:right;" id="th-inventory-qty">Warehouse Qty</th>
                 <th style="width:145px;">Expiry Status</th>
                 <th style="width:115px; text-align:right;">Acq. Price</th>
                 <th style="width:110px; text-align:center;">Date Out</th>
@@ -329,11 +337,9 @@
                 style="font-size:16px; font-weight:700; color:#0f172a; margin:0; display:flex; align-items:center; gap:8px;">
                 <span>⚡ Daily File Injection & Cascading FEFO Deductions</span>
               </h2>
-              <p style="font-size:12px; color:#64748b; margin:4px 0 0 0;">
-                Inject cleaned daily HIS files (<code
-                  style="background:#f1f5f9; padding:2px 4px; border-radius:4px; font-weight:600;">CONSUMPTION_COMBINED_CLEANED</code>
-                or <code
-                  style="background:#f1f5f9; padding:2px 4px; border-radius:4px; font-weight:600;">ISSUANCE_STORAGE_CLEANED</code>)
+              <p id="injection-subtitle-desc" style="font-size:12px; color:#64748b; margin:4px 0 0 0;">
+                Inject cleaned daily HIS files (<code id="injection-recommended-code"
+                  style="background:#f1f5f9; padding:2px 4px; border-radius:4px; font-weight:600;">ISSUANCE_WAREHOUSE_CLEANED / DAILY HIS FILES</code>)
                 to automatically calculate and deduct stock from earliest-expiring batches.
               </p>
             </div>
@@ -350,11 +356,10 @@
               onchange="handleInjectionFileSelected(event)">
             <div style="font-size:32px; margin-bottom:8px;">📁</div>
             <div style="font-weight:700; color:#1e293b; font-size:14px;" id="injection-dropzone-label">
-              Drag & drop your 3 cleaned HIS files here, or click to browse (Multi-select enabled)
+              Drag &amp; drop your cleaned Warehouse / HIS files here, or click to browse
             </div>
-            <div style="font-size:12px; color:#64748b; margin-top:4px;">
-              Select all 3 files (Consumption, Storage Issuance, Dispensing Issuance) • Supports <strong>.csv</strong> &
-              <strong>.xlsx</strong>
+            <div style="font-size:12px; color:#64748b; margin-top:4px;" id="injection-dropzone-subtext">
+              Supports Warehouse Issuance or combined daily HIS files • <strong>.csv</strong> &amp; <strong>.xlsx</strong>
             </div>
           </div>
 
@@ -379,6 +384,14 @@
           <!-- Configuration & File Status Bar (Shown after file loaded) -->
           <div id="injection-config-bar"
             style="display:none; margin-top:16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px;">
+            <!-- Division File Mismatch Advisory Banner -->
+            <div id="injection-division-mismatch-warning" class="division-mismatch-banner" style="margin-top:0; margin-bottom:12px;">
+              <div style="display:flex; align-items:flex-start; gap:10px;">
+                <span style="font-size:18px; line-height:1;">⚠️</span>
+                <div style="flex:1;" id="injection-division-mismatch-detail"></div>
+              </div>
+            </div>
+
             <!-- Duplicate File Alert Banner -->
             <div id="injection-duplicate-warning"
               style="display:none; margin-bottom:12px; background:#fef2f2; border:2px solid #dc2626; border-radius:8px; padding:12px 14px; color:#991b1b;">
@@ -1395,7 +1408,7 @@
 
         <p style="font-size:12px; color:#475569; margin:12px 0 0 0;">
           Please verify the above numbers before proceeding. Once confirmed, quantities will be deducted in FEFO order
-          from the <strong>STORAGE</strong> sheet.
+          from the <strong id="confirm-inj-sheet-name">active inventory</strong> sheet.
         </p>
       </div>
 
@@ -1423,7 +1436,7 @@
         <div
           style="background:#fff7ed; border:1px solid #fed7aa; border-radius:8px; padding:12px; margin-bottom:14px; color:#9a3412; font-size:12px;">
           <strong>How Rollback Works:</strong> This will restore the exact subtracted quantities from the last File
-          Injection back into their original rows in the <strong>STORAGE</strong> sheet and mark the log entries as
+          Injection back into their original rows in the <strong id="revert-inj-sheet-name">active inventory</strong> sheet and mark the log entries as
           <code>[REVERTED]</code>.
         </div>
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:12px; font-size:12.5px;">
@@ -1568,19 +1581,82 @@
     </div>
   </div>
 
+  <!-- MODAL: APP DIVISION EDITION SWITCHER (1. WAREHOUSE | 2. STORAGE | 3. DISPENSING) -->
+  <div id="modal-switch-division" class="modal-backdrop" style="display:none;">
+    <div class="modal-card" style="max-width:500px;">
+      <div class="modal-header">
+        <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
+          <span>🏥</span>
+          <span>ARMMC Pharmacy App Editions</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeModal('modal-switch-division')">✕</button>
+      </div>
+      <div class="modal-body" style="padding:18px 20px;">
+        <p style="font-size:12.5px; color:var(--text-secondary); margin:0 0 12px 0; line-height:1.45;">
+          Each hospital area uses its own dedicated Google Sheet for isolated stock &amp; audit logs while sharing the same <strong>2026 INVENTORY D/M</strong> catalog.
+        </p>
+
+        <!-- Quick Links to Sibling Web Apps (shown when configured in CONFIG.SIBLING_APP_URLS) -->
+        <div id="division-sibling-links-wrap" style="display:none; margin-bottom:14px; padding:10px 12px; background:var(--bg-subtle); border:1px solid var(--border-color); border-radius:8px;">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-secondary); margin-bottom:8px;">Open Another Division Web App</div>
+          <div id="division-sibling-links-list" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+        </div>
+
+        <div style="font-size:12px; font-weight:700; color:var(--text-primary); margin-bottom:8px;">
+          Configure This Workbook's App Edition:
+        </div>
+        <input type="hidden" id="switch-division-selected-key" value="WAREHOUSE">
+
+        <div class="division-option-card" id="div-opt-WAREHOUSE" onclick="selectDivisionOptionInModal('WAREHOUSE')">
+          <div style="font-size:20px; line-height:1.1;">🏢</div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:13px; color:var(--text-primary);">1. Warehouse Edition (Bulk Reserve)</div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Supplier &amp; DOH deliveries, bulk FEFO reserve, and warehouse issuance.</div>
+          </div>
+        </div>
+
+        <div class="division-option-card" id="div-opt-STORAGE" onclick="selectDivisionOptionInModal('STORAGE')">
+          <div style="font-size:20px; line-height:1.1;">🏥</div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:13px; color:var(--text-primary);">2. Storage Edition (Central Storage)</div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Central pharmacy storage inventory &amp; daily <code>ISSUANCE_STORAGE_CLEANED</code> deductions.</div>
+          </div>
+        </div>
+
+        <div class="division-option-card" id="div-opt-DISPENSING" onclick="selectDivisionOptionInModal('DISPENSING')">
+          <div style="font-size:20px; line-height:1.1;">💊</div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:13px; color:var(--text-primary);">3. Dispensing Edition (Frontline Satellite)</div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Patient consumption (<code>CONSUMPTION_COMBINED_CLEANED</code>) &amp; dispensing issuance.</div>
+          </div>
+        </div>
+
+        <div class="form-group" id="switch-division-pwd-group" style="margin-top:12px; margin-bottom:0;">
+          <label class="form-label" for="switch-division-password">Admin Password (required to save to Google Sheet) *</label>
+          <input type="password" id="switch-division-password" class="form-input" placeholder="Enter admin password..." autocomplete="off">
+        </div>
+        <div id="switch-division-error" class="alert alert-danger" style="display:none; font-size:12px; margin-top:10px; padding:8px 12px;"></div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-switch-division')">Cancel</button>
+        <button type="button" id="btn-confirm-switch-division" class="btn btn-primary" onclick="submitSwitchDivisionEdition()">✓ Save App Edition</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: ACCIDENTAL BACK / EXIT APP CONFIRMATION (ANDROID & IPHONE) -->
   <div id="modal-confirm-exit" class="modal-backdrop" style="display:none; z-index:9950;">
     <div class="modal-card" style="max-width:440px;">
       <div class="modal-header">
         <div style="display:flex; align-items:center; gap:8px;">
           <span style="font-size:18px;">🛡️</span>
-          <div class="modal-title" style="margin:0;">Exit Pharmacy Monitoring?</div>
+          <div class="modal-title" id="exit-modal-heading" style="margin:0;">Exit Pharmacy Monitoring?</div>
         </div>
         <button type="button" class="btn btn-outline btn-sm" onclick="stayInAppFromExitModal()">✕</button>
       </div>
       <div class="modal-body" style="padding:18px 20px;">
         <p style="font-size:13.5px; color:var(--text-primary); margin:0; line-height:1.5; font-weight:500;">
-          Are you sure you want to close and leave <strong>Pharmacy Expiry Monitoring</strong>?
+          Are you sure you want to close and leave <strong id="exit-modal-app-name">Pharmacy Warehouse Monitoring</strong>?
         </p>
         <div id="exit-unsaved-banner" class="exit-unsaved-banner" style="display:none;">
           ⚠️ You have unsaved entries or staged files on screen. Exiting now will discard your unsaved changes!

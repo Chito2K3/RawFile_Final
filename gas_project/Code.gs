@@ -8,11 +8,18 @@
 
 // Target or active sheet configuration
 const CONFIG = {
-  TARGET_SHEET_GID: '1609045579', // Target active inventory sheet GID ('Stocks' tab)
-  MAIN_SHEET_NAME: 'Stocks', // Primary inventory sheet name (supports 'Stocks', 'STORAGE', etc.)
-  STORAGE_SHEET_ALIASES: ['STORAGE', 'Storage', 'Stocks', 'STOCKS', 'stocks', 'Stock', 'Inventory', 'INVENTORY', 'Sheet1'],
+  DEFAULT_DIVISION: 'WAREHOUSE', // Default edition ('WAREHOUSE' | 'STORAGE' | 'DISPENSING') when not set in ScriptProperties
+  TARGET_SHEET_GID: '1609045579', // Optional target sheet GID (automatically falls back to sheet name aliases in new workbooks)
+  MAIN_SHEET_NAME: 'Stocks', // Primary inventory sheet name (supports 'Stocks', 'WAREHOUSE', 'STORAGE', 'DISPENSING', etc.)
+  STORAGE_SHEET_ALIASES: ['Stocks', 'STOCKS', 'stocks', 'Stock', 'WAREHOUSE', 'Warehouse', 'STORAGE', 'Storage', 'DISPENSING', 'Dispensing', 'Inventory', 'INVENTORY', 'Sheet1'],
   MASTER_DCI_SHEET_NAME: 'Medicine', // Master catalog tab with Col A: DCI Code, Col B: Generic Description (supports 'Medicine', 'Sheet1', etc.)
   LOG_SHEET_NAME: 'STOCK_OUT_LOG',
+  // Optional: Paste deployed Web App (/exec) URLs here to enable 1-click cross-app switching in the header
+  SIBLING_APP_URLS: {
+    WAREHOUSE: '',
+    STORAGE: '',
+    DISPENSING: ''
+  },
   COLUMN_KEYS: {
     CODE: 'ITEM CODE',
     DESC: 'ITEM DESCRIPTION',
@@ -37,14 +44,115 @@ const CONFIG = {
   ADMIN_DELETE_PASSWORDS: ['Ph@rmacy123', 'Stor@age321']
 };
 
+// Multi-App Edition Profiles: 1. Warehouse (Existing) | 2. Storage | 3. Dispensing
+const DIVISION_PROFILES = {
+  WAREHOUSE: {
+    divisionKey: 'WAREHOUSE',
+    editionNumber: 1,
+    divisionLabel: 'Warehouse',
+    badgeLabel: '🏢 WAREHOUSE',
+    icon: '🏢',
+    themeKey: 'warehouse',
+    headerTitle: 'Pharmacy Warehouse Monitoring',
+    subtitle: 'Hospital Bulk Reserve, Supplier Deliveries, FEFO Expiry Tracking & Issuance',
+    qtyColumnLabel: 'Warehouse Qty',
+    totalUnitsLabel: 'Total Warehouse Units',
+    sheetQtyHeader: 'QTY STORAGE',
+    expectedFileTypes: ['WAREHOUSE_ISSUANCE', 'STORAGE_ISSUANCE', 'DISPENSING_ISSUANCE', 'CONSUMPTION', 'HIS_CLEANED'],
+    strictFileTypes: false,
+    dropzoneHeadline: 'Drag & drop your cleaned Warehouse / HIS files here, or click to browse',
+    dropzoneSubtext: 'Supports Warehouse Issuance or combined daily HIS files (.csv & .xlsx)',
+    recommendedFilesCode: 'ISSUANCE_WAREHOUSE_CLEANED / DAILY HIS FILES',
+    baselineColIndex: 38
+  },
+  STORAGE: {
+    divisionKey: 'STORAGE',
+    editionNumber: 2,
+    divisionLabel: 'Storage',
+    badgeLabel: '🏥 STORAGE',
+    icon: '🏥',
+    themeKey: 'storage',
+    headerTitle: 'Pharmacy Storage Monitoring',
+    subtitle: 'Central Pharmacy Storage Inventory, FEFO Expiry Tracking & Satellite Issuance',
+    qtyColumnLabel: 'Storage Qty',
+    totalUnitsLabel: 'Total Storage Units',
+    sheetQtyHeader: 'QTY STORAGE',
+    expectedFileTypes: ['STORAGE_ISSUANCE', 'HIS_CLEANED'],
+    strictFileTypes: true,
+    dropzoneHeadline: 'Drag & drop your cleaned Storage Issuance file(s) here, or click to browse',
+    dropzoneSubtext: 'Recommended for Storage: ISSUANCE_STORAGE_CLEANED • Supports .csv & .xlsx',
+    recommendedFilesCode: 'ISSUANCE_STORAGE_CLEANED',
+    baselineColIndex: 38
+  },
+  DISPENSING: {
+    divisionKey: 'DISPENSING',
+    editionNumber: 3,
+    divisionLabel: 'Dispensing',
+    badgeLabel: '💊 DISPENSING',
+    icon: '💊',
+    themeKey: 'dispensing',
+    headerTitle: 'Pharmacy Dispensing Monitoring',
+    subtitle: 'Frontline Patient Dispensing, Daily Consumption, FEFO Expiry Tracking & Stock-Out',
+    qtyColumnLabel: 'Dispensing Qty',
+    totalUnitsLabel: 'Total Dispensing Units',
+    sheetQtyHeader: 'QTY STORAGE',
+    expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE', 'HIS_CLEANED'],
+    strictFileTypes: true,
+    dropzoneHeadline: 'Drag & drop your cleaned Dispensing & Consumption files here, or click to browse',
+    dropzoneSubtext: 'Recommended for Dispensing: CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED (.csv & .xlsx)',
+    recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED',
+    baselineColIndex: 38
+  }
+};
+
 // DCI Integration and Provisional Baseline configuration
 const DCI_CONFIG = {
   REFERENCE_SPREADSHEET_ID: '1zLM0_lbs73MMEMgY-QeDOadVYMek8WJXPBxZyI5mvtM',
   REFERENCE_SHEET_GID: '237243801',
   BASELINE_QTY_COL_INDEX: 38, // Column AM is index 38 (0-indexed, 39th column)
+  BASELINE_COL_BY_DIVISION: {
+    WAREHOUSE: 38,
+    STORAGE: 38,
+    DISPENSING: 38
+  },
   SNAPSHOT_SHEET_NAME: 'DCI_PREVIOUS_SNAPSHOT',
   PROVISIONAL_EXPIRY_LABEL: 'PENDING COUNT'
 };
+
+/**
+ * Resolves the active App Division ('WAREHOUSE' | 'STORAGE' | 'DISPENSING')
+ * Priority: 1. Explicit override -> 2. ScriptProperties ('APP_DIVISION') -> 3. Spreadsheet Title -> 4. CONFIG.DEFAULT_DIVISION
+ */
+function getActiveDivisionKey(overrideKey) {
+  if (overrideKey) {
+    const up = String(overrideKey).trim().toUpperCase();
+    if (DIVISION_PROFILES[up]) return up;
+  }
+  try {
+    const saved = PropertiesService.getScriptProperties().getProperty('APP_DIVISION');
+    if (saved) {
+      const cleanSaved = String(saved).trim().toUpperCase();
+      if (DIVISION_PROFILES[cleanSaved]) return cleanSaved;
+    }
+  } catch (e) {}
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    if (ss) {
+      const titleUpper = String(ss.getName() || '').toUpperCase();
+      if (titleUpper.includes('DISPENS')) return 'DISPENSING';
+      if (titleUpper.includes('WAREHOUSE') || titleUpper.includes('WHSE')) return 'WAREHOUSE';
+      if (titleUpper.includes('STORAGE')) return 'STORAGE';
+    }
+  } catch (e) {}
+
+  return CONFIG.DEFAULT_DIVISION || 'WAREHOUSE';
+}
+
+function getActiveDivisionProfile(overrideKey) {
+  const key = getActiveDivisionKey(overrideKey);
+  return DIVISION_PROFILES[key] || DIVISION_PROFILES.WAREHOUSE;
+}
 
 /**
  * Automatically infers standard hospital UOM from medicine description
@@ -88,9 +196,18 @@ function extractNumericPart(code) {
  */
 function onOpen() {
   const ui = SpreadsheetApp.getUi();
-  ui.createMenu('🏥 Pharmacy Expiry Monitoring')
-    .addItem('🚀 Open Inventory Manager (Sidebar)', 'showSidebar')
-    .addItem('🖥️ Open Inventory Manager (Full Dialog)', 'showDialog')
+  const activeProf = getActiveDivisionProfile();
+
+  const editionSubMenu = ui.createMenu(`⚙️ App Edition (Current: ${activeProf.divisionLabel})`)
+    .addItem('🏢 1. Set as Warehouse Edition', 'setDivisionWarehouseMenu')
+    .addItem('🏥 2. Set as Storage Edition', 'setDivisionStorageMenu')
+    .addItem('💊 3. Set as Dispensing Edition', 'setDivisionDispensingMenu');
+
+  ui.createMenu(`🏥 Pharmacy Monitoring [${activeProf.divisionKey}]`)
+    .addItem(`🚀 Open ${activeProf.divisionLabel} Manager (Sidebar)`, 'showSidebar')
+    .addItem(`🖥️ Open ${activeProf.divisionLabel} Manager (Full Dialog)`, 'showDialog')
+    .addSeparator()
+    .addSubMenu(editionSubMenu)
     .addSeparator()
     .addItem('⚡ File Injection & FEFO Deduction', 'showFileInjectionDialog')
     .addItem('📥 Import Baseline from Master (Col AM)', 'showImportBaselineDialog')
@@ -110,13 +227,65 @@ function onOpen() {
     .addToUi();
 }
 
+function setDivisionEditionMenu_(divisionKey) {
+  const ui = SpreadsheetApp.getUi();
+  const cleanKey = String(divisionKey || '').trim().toUpperCase();
+  if (!DIVISION_PROFILES[cleanKey]) {
+    ui.alert('Invalid Edition', 'Unknown division key: ' + divisionKey, ui.ButtonSet.OK);
+    return;
+  }
+  PropertiesService.getScriptProperties().setProperty('APP_DIVISION', cleanKey);
+  const prof = DIVISION_PROFILES[cleanKey];
+  onOpen();
+  ui.alert(
+    `${prof.icon} Edition Activated: ${prof.editionNumber}. ${prof.divisionLabel}`,
+    `This Google Sheet & Web App is now configured as:\n\n` +
+    `• Edition: ${prof.editionNumber}. ${prof.headerTitle}\n` +
+    `• Quantity Label: ${prof.qtyColumnLabel}\n` +
+    `• Recommended Daily Files: ${prof.recommendedFilesCode}\n\n` +
+    `Refresh your open Web App tab to see the updated branding immediately.`,
+    ui.ButtonSet.OK
+  );
+}
+
+function setDivisionWarehouseMenu() { setDivisionEditionMenu_('WAREHOUSE'); }
+function setDivisionStorageMenu() { setDivisionEditionMenu_('STORAGE'); }
+function setDivisionDispensingMenu() { setDivisionEditionMenu_('DISPENSING'); }
+
+/**
+ * Admin RPC: Allows switching the spreadsheet's App Edition directly from the Web App UI with Admin Password
+ */
+function setAppDivisionEditionAdmin(password, divisionKey) {
+  if (!isValidAdminPassword_(password)) {
+    return { success: false, error: 'Invalid Admin Password. Edition change aborted.' };
+  }
+  const cleanKey = String(divisionKey || '').trim().toUpperCase();
+  if (!DIVISION_PROFILES[cleanKey]) {
+    return { success: false, error: 'Invalid division edition selected.' };
+  }
+  PropertiesService.getScriptProperties().setProperty('APP_DIVISION', cleanKey);
+  const prof = getActiveDivisionProfile(cleanKey);
+  return {
+    success: true,
+    divisionProfile: prof,
+    message: `Switched this workbook to Edition ${prof.editionNumber}: ${prof.headerTitle} (${prof.badgeLabel})!`
+  };
+}
+
 /**
  * Web App entrypoint (for standalone web app deployment)
+ * Supports optional ?app=warehouse|storage|dispensing URL query override
  */
 function doGet(e) {
-  return HtmlService.createTemplateFromFile('Index')
+  const queryDiv = (e && e.parameter && (e.parameter.app || e.parameter.division))
+    ? String(e.parameter.app || e.parameter.division).trim().toUpperCase()
+    : '';
+  const activeProf = getActiveDivisionProfile(queryDiv);
+  const tpl = HtmlService.createTemplateFromFile('Index');
+  tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  return tpl
     .evaluate()
-    .setTitle('Pharmacy Expiry Monitoring - ARMMC')
+    .setTitle(`[${activeProf.divisionKey}] ${activeProf.headerTitle} - ARMMC`)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
@@ -125,9 +294,12 @@ function doGet(e) {
  * Shows the application in the Google Sheets Sidebar
  */
 function showSidebar() {
-  const html = HtmlService.createTemplateFromFile('Index')
+  const activeProf = getActiveDivisionProfile();
+  const tpl = HtmlService.createTemplateFromFile('Index');
+  tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  const html = tpl
     .evaluate()
-    .setTitle('Pharmacy Expiry Monitoring - ARMMC');
+    .setTitle(`[${activeProf.divisionKey}] ${activeProf.headerTitle} - ARMMC`);
   SpreadsheetApp.getUi().showSidebar(html);
 }
 
@@ -135,11 +307,14 @@ function showSidebar() {
  * Shows the application in a large Modal Dialog
  */
 function showDialog() {
-  const html = HtmlService.createTemplateFromFile('Index')
+  const activeProf = getActiveDivisionProfile();
+  const tpl = HtmlService.createTemplateFromFile('Index');
+  tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  const html = tpl
     .evaluate()
     .setWidth(1200)
     .setHeight(820);
-  SpreadsheetApp.getUi().showModalDialog(html, '🏥 Pharmacy Expiry Monitoring - Amang Rodriguez Memorial Medical Center');
+  SpreadsheetApp.getUi().showModalDialog(html, `${activeProf.icon} ${activeProf.headerTitle} - Amang Rodriguez Memorial Medical Center`);
 }
 
 function showStockOutDialog() {
@@ -200,16 +375,18 @@ function getInventorySheetInfo(targetGid) {
     sheet = ss.getSheetByName(CONFIG.MAIN_SHEET_NAME);
   }
   
-  // 2. Try known aliases (Stocks, STORAGE, Stock, Inventory, etc.)
+  // 2. Try known aliases (Stocks, WAREHOUSE, STORAGE, DISPENSING, Stock, Inventory, etc.)
   if (!sheet) {
-    const aliases = CONFIG.STORAGE_SHEET_ALIASES || ['Stocks', 'STOCKS', 'stocks', 'Stock', 'STORAGE', 'Storage', 'Inventory', 'INVENTORY'];
+    const activeDiv = getActiveDivisionKey();
+    const divFirstAliases = [activeDiv, activeDiv.charAt(0) + activeDiv.slice(1).toLowerCase()];
+    const aliases = divFirstAliases.concat(CONFIG.STORAGE_SHEET_ALIASES || ['Stocks', 'STOCKS', 'stocks', 'Stock', 'WAREHOUSE', 'STORAGE', 'DISPENSING', 'Inventory', 'INVENTORY']);
     for (let alias of aliases) {
       sheet = ss.getSheetByName(alias);
       if (sheet) break;
     }
   }
 
-  // 3. Fallback: Scan sheets, skipping logs, catalogs, warehouses, and backups
+  // 3. Fallback: Scan sheets, skipping logs, catalogs, and backups
   if (!sheet) {
     const sheets = ss.getSheets();
     for (let s of sheets) {
@@ -218,7 +395,7 @@ function getInventorySheetInfo(targetGid) {
       if (name === CONFIG.LOG_SHEET_NAME || lower.includes('log')) continue;
       if (CONFIG.MASTER_DCI_SHEET_NAME && name === CONFIG.MASTER_DCI_SHEET_NAME) continue;
       if (lower === 'medicine' || lower === 'medicines' || lower === 'sheet1' || lower === 'sheet 1' || lower.includes('catalog') || lower.includes('dci') || lower.includes('formulary')) continue;
-      if (lower.includes('backup') || lower.includes('copy') || lower.includes('old') || lower.includes('archive') || lower.includes('warehouse') || lower.includes('temp')) continue;
+      if (lower.includes('backup') || lower.includes('copy') || lower.includes('old') || lower.includes('archive') || lower.includes('snapshot') || lower.includes('temp')) continue;
       
       const data = s.getDataRange().getValues();
       if (data.length > 0) {
@@ -277,7 +454,7 @@ function getInventorySheetInfo(targetGid) {
     if (colDesc === -1 && (h.includes('DESC') || h.includes('DESCRIPTION') || h.includes('GENERIC'))) colDesc = j;
     if (colBrand === -1 && (h.includes('BRAND') || h.includes('TRADE'))) colBrand = j;
     if (colUom === -1 && (h === 'UOM' || h.includes('UNIT OF MEASURE') || h === 'UNIT' || h.includes('MEASURE'))) colUom = j;
-    if (colQty === -1 && (h.includes('QTY') || h.includes('STORAGE') || h.includes('QUANTITY') || h.includes('STOCK') || h.includes('COUNT') || h.includes('ACTUAL'))) colQty = j;
+    if (colQty === -1 && (h.includes('QTY') || h.includes('STORAGE') || h.includes('WAREHOUSE') || h.includes('DISPENSING') || h.includes('QUANTITY') || h.includes('STOCK') || h.includes('COUNT') || h.includes('ACTUAL'))) colQty = j;
     if (colExp === -1 && (h.includes('EXP') || h.includes('DATE') || h.includes('EXPIRY')) && !h.includes('OUT')) colExp = j;
     if (colPrice === -1 && (h.includes('PRICE') || h.includes('COST') || h.includes('ACQUISITION'))) colPrice = j;
     if (colDateOut === -1 && (h.includes('DATE OUT') || h.includes('DATE_OUT') || h.includes('OUT DATE') || h.includes('DISPENSED DATE'))) colDateOut = j;
@@ -476,8 +653,9 @@ function migrateSheetToOptionA() {
 /**
  * Fetches all inventory records with parsed quantities, row numbers, brand name, price, and expiry status
  */
-function getInventoryData() {
+function getInventoryData(divisionOverride) {
   try {
+    const activeProfile = getActiveDivisionProfile(divisionOverride);
     let info = getInventorySheetInfo();
     const rows = [];
     const ssTz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
@@ -673,7 +851,10 @@ function getInventoryData() {
       hasDateOutColumn: info.colDateOut !== -1,
       items: rows,
       catalog: masterCatalogRes.catalog || [],
-      uomList: CONFIG.STANDARD_UOM_LIST
+      uomList: CONFIG.STANDARD_UOM_LIST,
+      divisionProfile: activeProfile,
+      allDivisionProfiles: DIVISION_PROFILES,
+      siblingAppUrls: CONFIG.SIBLING_APP_URLS || {}
     };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1188,8 +1369,7 @@ function recordStockOut(payload) {
       throw new Error("Quantity out must be a positive number.");
     }
 
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const info = getInventorySheetInfo(targetGid);
+    const info = getInventorySheetInfo();
     const sheet = info.sheet;
     const values = sheet.getDataRange().getValues();
     const ssTz = sheet.getParent().getSpreadsheetTimeZone();
@@ -1983,8 +2163,7 @@ function getMedicineAuditTrail(query) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const tz = Session.getScriptTimeZone();
     const ssTz = ss.getSpreadsheetTimeZone();
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const invInfo = getInventorySheetInfo(targetGid);
+    const invInfo = getInventorySheetInfo();
     const logSheet = ss.getSheetByName(CONFIG.LOG_SHEET_NAME);
 
     const qClean = String(query || '').trim().toUpperCase();
@@ -2335,8 +2514,7 @@ function consolidateIdenticalSheetRows() {
   try { ui = SpreadsheetApp.getUi(); } catch (e) {}
 
   try {
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const info = getInventorySheetInfo(targetGid);
+    const info = getInventorySheetInfo();
     const sheet = info.sheet;
     const values = sheet.getDataRange().getValues();
     const ssTz = sheet.getParent().getSpreadsheetTimeZone();
@@ -2476,7 +2654,10 @@ function getReferenceSheetParsed_() {
   let colItemCode = -1;
   let colDesc = -1;
   let colPrice = -1;
-  const colQty = DCI_CONFIG.BASELINE_QTY_COL_INDEX; // Column AM is index 38
+  const activeDivKey = getActiveDivisionKey();
+  const colQty = (DCI_CONFIG.BASELINE_COL_BY_DIVISION && typeof DCI_CONFIG.BASELINE_COL_BY_DIVISION[activeDivKey] === 'number')
+    ? DCI_CONFIG.BASELINE_COL_BY_DIVISION[activeDivKey]
+    : DCI_CONFIG.BASELINE_QTY_COL_INDEX; // Column AM is index 38
 
   // Scan Rows 1-15 (0..14) to locate the real header row (e.g. Row 5 in '2026 INVENTORY D/M')
   const maxScan = Math.min(data.length, 15);
@@ -2985,10 +3166,12 @@ function executeFileInjectionDeduction(payload) {
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const ssTz = ss.getSpreadsheetTimeZone();
+    const activeDivKey = getActiveDivisionKey();
     const nowObj = new Date();
     const cleanDate = String(transactionDate || Utilities.formatDate(nowObj, ssTz, 'yyyy-MM-dd')).trim();
     const cleanSource = String(sourceFileName || 'Cleaned HIS File').trim();
     const injBatchId = 'INJ-' + Utilities.formatDate(nowObj, ssTz, 'yyyyMMdd-HHmmss');
+    const injPrefix = 'File Injection: [' + activeDivKey + '] ';
 
     // 0. DUPLICATE FILE INJECTION GUARD: Check STOCK_OUT_LOG before touching any stock
     if (!forceOverrideDuplicate) {
@@ -3034,8 +3217,7 @@ function executeFileInjectionDeduction(payload) {
     }
 
     // 1. Fetch active inventory from sheet
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const info = getInventorySheetInfo(targetGid);
+    const info = getInventorySheetInfo();
     const sheet = info.sheet;
     const values = sheet.getDataRange().getValues();
 
@@ -3150,7 +3332,7 @@ function executeFileInjectionDeduction(payload) {
           qtyOut: 0,
           previousQty: 0,
           remainingBalance: 0,
-          remarks: 'File Injection: ' + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + '] ⚠️ UNMATCHED: Demanded ' + toDeduct.toLocaleString() + ' units - not found in sheet'
+          remarks: injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + '] ⚠️ UNMATCHED: Demanded ' + toDeduct.toLocaleString() + ' units - not found in sheet'
         });
         continue;
       }
@@ -3206,7 +3388,7 @@ function executeFileInjectionDeduction(payload) {
           qtyOut: deductFromBatch,
           previousQty: b.qty,
           remainingBalance: newBal,
-          remarks: 'File Injection: ' + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + ']'
+          remarks: injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + ']'
         });
 
         // Update in-memory batch qty for any subsequent items in file
@@ -3242,8 +3424,8 @@ function executeFileInjectionDeduction(payload) {
 
         const fulfilled = toDeduct - needed;
         const shortageRemark = (fulfilled > 0)
-          ? 'File Injection: ' + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + '] ⚠️ PARTIAL SHORTAGE (Deducted ' + fulfilled.toLocaleString() + ', Unfulfilled: ' + needed.toLocaleString() + ' units - stock exhausted)'
-          : 'File Injection: ' + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + '] ⚠️ OUT OF STOCK / SHORTAGE (Demanded ' + toDeduct.toLocaleString() + ' units, 0 available in sheet)';
+          ? injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + '] ⚠️ PARTIAL SHORTAGE (Deducted ' + fulfilled.toLocaleString() + ', Unfulfilled: ' + needed.toLocaleString() + ' units - stock exhausted)'
+          : injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + '] ⚠️ OUT OF STOCK / SHORTAGE (Demanded ' + toDeduct.toLocaleString() + ' units, 0 available in sheet)';
 
         queueLogRow({
           timestamp: nowObj,
@@ -3351,8 +3533,7 @@ function revertFileInjection(payload) {
       throw new Error('Could not find any active (non-reverted) File Injection records matching your request.');
     }
 
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const info = getInventorySheetInfo(targetGid);
+    const info = getInventorySheetInfo();
     const sheet = info.sheet;
     const invValues = sheet.getDataRange().getValues();
 
@@ -3506,8 +3687,7 @@ function clearAllDataAdmin(password, clearLogsToo) {
   lock.waitLock(30000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const info = getInventorySheetInfo(targetGid);
+    const info = getInventorySheetInfo();
     const sheet = info.sheet;
     let clearedSheets = [];
 
@@ -3555,8 +3735,7 @@ function deleteInventoryBatchAdmin(password, payload) {
   lock.waitLock(30000);
   try {
     const { batchId, batchIds, rowIndex, rowIndices, itemCode } = payload || {};
-    const targetGid = CONFIG.TARGET_SHEET_GID || '374732397';
-    const info = getInventorySheetInfo(targetGid);
+    const info = getInventorySheetInfo();
     const sheet = info.sheet;
     const values = sheet.getDataRange().getValues();
     const expectedCode = String(itemCode || '').trim().toUpperCase();

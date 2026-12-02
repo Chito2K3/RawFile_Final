@@ -2738,4 +2738,127 @@
     -webkit-tap-highlight-color: transparent;
     cursor: pointer;
   }
+
+  /* ============================================================================
+   * 3-APP MULTI-DIVISION EDITION IDENTITY (1. WAREHOUSE | 2. STORAGE | 3. DISPENSING)
+   * ============================================================================ */
+  :root,
+  [data-division="warehouse"] {
+    --division-accent: #4f46e5;
+    --division-accent-bg: rgba(79, 70, 229, 0.10);
+    --division-accent-border: rgba(79, 70, 229, 0.28);
+    --division-accent-text: #4338ca;
+  }
+  [data-division="storage"] {
+    --division-accent: #059669;
+    --division-accent-bg: rgba(5, 150, 105, 0.10);
+    --division-accent-border: rgba(5, 150, 105, 0.28);
+    --division-accent-text: #047857;
+  }
+  [data-division="dispensing"] {
+    --division-accent: #0284c7;
+    --division-accent-bg: rgba(2, 132, 199, 0.10);
+    --division-accent-border: rgba(2, 132, 199, 0.28);
+    --division-accent-text: #0369a1;
+  }
+
+  [data-theme="dark"][data-division="warehouse"],
+  [data-theme="dark"]:not([data-division]) {
+    --division-accent: #818cf8;
+    --division-accent-bg: rgba(129, 140, 248, 0.16);
+    --division-accent-border: rgba(129, 140, 248, 0.35);
+    --division-accent-text: #a5b4fc;
+  }
+  [data-theme="dark"][data-division="storage"] {
+    --division-accent: #34d399;
+    --division-accent-bg: rgba(52, 211, 153, 0.16);
+    --division-accent-border: rgba(52, 211, 153, 0.35);
+    --division-accent-text: #6ee7b7;
+  }
+  [data-theme="dark"][data-division="dispensing"] {
+    --division-accent: #38bdf8;
+    --division-accent-bg: rgba(56, 189, 248, 0.16);
+    --division-accent-border: rgba(56, 189, 248, 0.35);
+    --division-accent-text: #7dd3fc;
+  }
+
+  .app-container {
+    border-top: 3.5px solid var(--division-accent);
+  }
+
+  .header-subtitle {
+    color: var(--division-accent-text);
+  }
+
+  .header-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .division-edition-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-family: var(--font-heading);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--division-accent-bg);
+    color: var(--division-accent-text);
+    border: 1px solid var(--division-accent-border);
+    cursor: pointer;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .division-edition-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  }
+
+  .division-option-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 13px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--bg-surface);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    margin-bottom: 8px;
+  }
+  .division-option-card:hover {
+    border-color: var(--division-accent);
+  }
+  .division-option-card.selected {
+    border-color: var(--primary-600, #2563eb);
+    background: rgba(37, 99, 235, 0.06);
+  }
+  [data-theme="dark"] .division-option-card.selected {
+    border-color: #60a5fa;
+    background: rgba(96, 165, 250, 0.12);
+  }
+
+  .division-mismatch-banner {
+    display: none;
+    margin-top: 12px;
+    padding: 11px 14px;
+    border-radius: 8px;
+    background: #fffbeb;
+    border: 1.5px solid #f59e0b;
+    color: #92400e;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  [data-theme="dark"] .division-mismatch-banner {
+    background: rgba(245, 158, 11, 0.14);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fcd34d;
+  }
 </style>

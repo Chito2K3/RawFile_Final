@@ -1,6 +1,66 @@
 <script>
+  // Multi-App Edition Profiles (1. Warehouse | 2. Storage | 3. Dispensing)
+  const FRONTEND_DIVISION_PROFILES = {
+    WAREHOUSE: {
+      divisionKey: 'WAREHOUSE',
+      editionNumber: 1,
+      divisionLabel: 'Warehouse',
+      badgeLabel: '🏢 WAREHOUSE',
+      icon: '🏢',
+      themeKey: 'warehouse',
+      headerTitle: 'Pharmacy Warehouse Monitoring',
+      subtitle: 'Hospital Bulk Reserve, Supplier Deliveries, FEFO Expiry Tracking & Issuance',
+      qtyColumnLabel: 'Warehouse Qty',
+      totalUnitsLabel: 'Total Warehouse Units',
+      expectedFileTypes: ['WAREHOUSE_ISSUANCE', 'STORAGE_ISSUANCE', 'DISPENSING_ISSUANCE', 'CONSUMPTION', 'HIS_CLEANED'],
+      strictFileTypes: false,
+      dropzoneHeadline: 'Drag & drop your cleaned Warehouse / HIS files here, or click to browse',
+      dropzoneSubtext: 'Supports Warehouse Issuance or combined daily HIS files • .csv & .xlsx',
+      recommendedFilesCode: 'ISSUANCE_WAREHOUSE_CLEANED / DAILY HIS FILES'
+    },
+    STORAGE: {
+      divisionKey: 'STORAGE',
+      editionNumber: 2,
+      divisionLabel: 'Storage',
+      badgeLabel: '🏥 STORAGE',
+      icon: '🏥',
+      themeKey: 'storage',
+      headerTitle: 'Pharmacy Storage Monitoring',
+      subtitle: 'Central Pharmacy Storage Inventory, FEFO Expiry Tracking & Satellite Issuance',
+      qtyColumnLabel: 'Storage Qty',
+      totalUnitsLabel: 'Total Storage Units',
+      expectedFileTypes: ['STORAGE_ISSUANCE', 'HIS_CLEANED'],
+      strictFileTypes: true,
+      dropzoneHeadline: 'Drag & drop your cleaned Storage Issuance file(s) here, or click to browse',
+      dropzoneSubtext: 'Recommended for Storage: ISSUANCE_STORAGE_CLEANED • Supports .csv & .xlsx',
+      recommendedFilesCode: 'ISSUANCE_STORAGE_CLEANED'
+    },
+    DISPENSING: {
+      divisionKey: 'DISPENSING',
+      editionNumber: 3,
+      divisionLabel: 'Dispensing',
+      badgeLabel: '💊 DISPENSING',
+      icon: '💊',
+      themeKey: 'dispensing',
+      headerTitle: 'Pharmacy Dispensing Monitoring',
+      subtitle: 'Frontline Patient Dispensing, Daily Consumption, FEFO Expiry Tracking & Stock-Out',
+      qtyColumnLabel: 'Dispensing Qty',
+      totalUnitsLabel: 'Total Dispensing Units',
+      expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE', 'HIS_CLEANED'],
+      strictFileTypes: true,
+      dropzoneHeadline: 'Drag & drop your cleaned Dispensing & Consumption files here, or click to browse',
+      dropzoneSubtext: 'Recommended for Dispensing: CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED • .csv & .xlsx',
+      recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED'
+    }
+  };
+
   // Global Application State
   const state = {
+    divisionKey: 'WAREHOUSE',
+    divisionProfile: FRONTEND_DIVISION_PROFILES.WAREHOUSE,
+    urlDivisionOverride: '',
+    siblingAppUrls: {},
+    sheetName: '',
     items: [],
     filteredItems: [],
     rawItems: [],
@@ -102,6 +162,7 @@
 
   // On DOM Ready
   document.addEventListener('DOMContentLoaded', () => {
+    initDivisionProfileFromUrl();
     initTabs();
     setupComboboxEvents();
     loadInventory();
@@ -248,7 +309,7 @@
           if (refreshBtn) refreshBtn.disabled = false;
           onApiError(err);
         })
-        .getInventoryData();
+        .getInventoryData(state.urlDivisionOverride || '');
     } else {
       // Mock Data for local testing / preview outside Google Apps Script
       console.warn("Running in preview mode (mock data with Brand, Price & Sheet1 Master Catalog)");
@@ -400,6 +461,18 @@
     if (!response || !response.success) {
       showToast((response && response.error) || "Failed to load inventory (empty response from server).", "error");
       return;
+    }
+
+    if (response.sheetName) {
+      state.sheetName = response.sheetName;
+    }
+    if (response.siblingAppUrls && typeof response.siblingAppUrls === 'object') {
+      state.siblingAppUrls = response.siblingAppUrls;
+    }
+    if (response.divisionProfile && response.divisionProfile.divisionKey) {
+      applyDivisionProfileToUi(response.divisionProfile, state.sheetName);
+    } else {
+      applyDivisionProfileToUi(state.divisionProfile || FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
     }
 
     state.rawItems = response.items || [];
@@ -688,7 +761,7 @@
           </div>
           <div class="card-meta-grid">
             <div class="card-meta-item">
-              <span class="card-meta-label">Storage Qty</span>
+              <span class="card-meta-label">${escapeHtml((state.divisionProfile && state.divisionProfile.qtyColumnLabel) || 'Storage Qty')}</span>
               <span class="card-meta-value">${qtyDisplay}</span>
             </div>
             <div class="card-meta-item">
@@ -3431,6 +3504,10 @@
       fileType = 'CONSUMPTION';
       typeLabel = 'Patient Consumption';
       deductCol = hasTotalQty !== -1 ? hasTotalQty : headerRow.findIndex(h => h.includes('TOTAL'));
+    } else if (fnameUpper.includes('WAREHOUSE') || fnameUpper.includes('WHSE')) {
+      fileType = 'WAREHOUSE_ISSUANCE';
+      typeLabel = 'Warehouse Issuance';
+      deductCol = hasTotalIssuance !== -1 ? hasTotalIssuance : headerRow.length - 1;
     } else if (fnameUpper.includes('STORAGE') || (hasTotalIssuance !== -1 && fnameUpper.includes('ISSUANCE') && !fnameUpper.includes('DISPENSING'))) {
       fileType = 'STORAGE_ISSUANCE';
       typeLabel = 'Storage Issuance';
@@ -3568,6 +3645,23 @@
       sources: a.sources,
       fileType: parsedFiles.length > 1 ? 'COMBINED' : parsedFiles[0].fileType
     }));
+
+    // Evaluate Division File-Type Match Guard (non-destructive warning if dropping another division's file)
+    const activeProf = state.divisionProfile || FRONTEND_DIVISION_PROFILES.WAREHOUSE;
+    const mismatchBanner = document.getElementById('injection-division-mismatch-warning');
+    const mismatchDetail = document.getElementById('injection-division-mismatch-detail');
+    if (mismatchBanner && mismatchDetail) {
+      const unexpectedFiles = (activeProf.strictFileTypes && Array.isArray(activeProf.expectedFileTypes))
+        ? parsedFiles.filter(pf => !activeProf.expectedFileTypes.includes(pf.fileType))
+        : [];
+      if (unexpectedFiles.length > 0) {
+        const namesStr = unexpectedFiles.map(u => `${u.fileName} (${u.typeLabel})`).join(', ');
+        mismatchDetail.innerHTML = `<strong>Division File Check:</strong> You are currently in <strong>Edition ${activeProf.editionNumber}: ${escapeHtml(activeProf.headerTitle)}</strong>, while <strong>${escapeHtml(namesStr)}</strong> looks like another area's report (Recommended here: <code>${escapeHtml(activeProf.recommendedFilesCode)}</code>). Please double-check you are in the right app before confirming.`;
+        mismatchBanner.style.display = 'block';
+      } else {
+        mismatchBanner.style.display = 'none';
+      }
+    }
 
     simulateFefoAllocation(aggregatedRecords, filesSummary, fileNamesList);
   }
@@ -3894,10 +3988,16 @@
     injectionState.duplicateTimestamp = '';
 
     const dropLabel = document.getElementById('injection-dropzone-label');
-    if (dropLabel) dropLabel.textContent = 'Drag & drop your 3 cleaned HIS files here, or click to browse (Multi-select enabled)';
+    if (dropLabel) {
+      dropLabel.textContent = (state.divisionProfile && state.divisionProfile.dropzoneHeadline)
+        || 'Drag & drop your cleaned HIS files here, or click to browse';
+    }
 
     const fileInput = document.getElementById('injection-file-input');
     if (fileInput) fileInput.value = '';
+
+    const mismatchBanner = document.getElementById('injection-division-mismatch-warning');
+    if (mismatchBanner) mismatchBanner.style.display = 'none';
 
     const dupWarnBanner = document.getElementById('injection-duplicate-warning');
     if (dupWarnBanner) dupWarnBanner.style.display = 'none';
@@ -4514,7 +4614,7 @@
 
   function handleBackNavigationIntercept() {
     if (_allowImmediateExit) {
-      try { window.history.back(); } catch (e) {}
+      try { window.history.back(); } catch (e) { }
       return;
     }
 
@@ -4590,7 +4690,7 @@
     const exitedScreen = document.getElementById('screen-exited-app');
     if (exitedScreen) exitedScreen.style.display = 'flex';
 
-    try { window.scrollTo(0, 0); } catch (e) {}
+    try { window.scrollTo(0, 0); } catch (e) { }
   }
 
   let _lastReopenMs = 0;
@@ -4625,9 +4725,9 @@
     const exitModal = document.getElementById('modal-confirm-exit');
     if (exitModal) exitModal.style.display = 'none';
 
-    try { window.close(); } catch (e) {}
+    try { window.close(); } catch (e) { }
     try { window.history.go(-2); } catch (e) {
-      try { window.history.back(); } catch (e2) {}
+      try { window.history.back(); } catch (e2) { }
     }
 
     // Fallback if opened as a standalone mobile tab (Android Chrome / iPhone Safari) with no prior history
@@ -4689,6 +4789,213 @@
         return '';
       }
     });
+  }
+
+  // ============================================================================
+  // MULTI-DIVISION EDITION ENGINE (1. WAREHOUSE | 2. STORAGE | 3. DISPENSING)
+  // ============================================================================
+  function initDivisionProfileFromUrl() {
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const rawDiv = (params.get('app') || params.get('division') || '').trim().toUpperCase();
+      if (rawDiv && FRONTEND_DIVISION_PROFILES[rawDiv]) {
+        state.urlDivisionOverride = rawDiv;
+        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[rawDiv], state.sheetName);
+      } else {
+        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
+      }
+    } catch (e) {
+      applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
+    }
+
+    if (typeof google !== 'undefined' && google.script && google.script.url && typeof google.script.url.getLocation === 'function') {
+      try {
+        google.script.url.getLocation((loc) => {
+          if (loc && loc.parameter) {
+            const pDiv = String(loc.parameter.app || loc.parameter.division || '').trim().toUpperCase();
+            if (pDiv && FRONTEND_DIVISION_PROFILES[pDiv] && pDiv !== state.divisionKey) {
+              state.urlDivisionOverride = pDiv;
+              applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[pDiv], state.sheetName);
+            }
+          }
+        });
+      } catch (e) { }
+    }
+  }
+
+  function applyDivisionProfileToUi(rawProf, sheetName) {
+    const key = (rawProf && rawProf.divisionKey && FRONTEND_DIVISION_PROFILES[rawProf.divisionKey])
+      ? rawProf.divisionKey
+      : 'WAREHOUSE';
+    const prof = Object.assign({}, FRONTEND_DIVISION_PROFILES[key], rawProf || {});
+    state.divisionKey = key;
+    state.divisionProfile = prof;
+
+    document.documentElement.setAttribute('data-division', prof.themeKey || key.toLowerCase());
+    try {
+      document.title = `[${prof.divisionKey}] ${prof.headerTitle} - ARMMC`;
+    } catch (e) { }
+
+    const titleEl = document.getElementById('app-header-title');
+    if (titleEl) titleEl.textContent = prof.headerTitle;
+
+    const pillTextEl = document.getElementById('division-pill-text');
+    if (pillTextEl) pillTextEl.textContent = `${prof.editionNumber}. ${prof.badgeLabel}`;
+
+    const subEl = document.getElementById('app-header-subtitle');
+    if (subEl) subEl.textContent = prof.subtitle;
+
+    const totalUnitsLbl = document.getElementById('stat-label-total-units');
+    if (totalUnitsLbl) totalUnitsLbl.textContent = prof.totalUnitsLabel;
+
+    const thQtyEl = document.getElementById('th-inventory-qty');
+    if (thQtyEl) thQtyEl.textContent = prof.qtyColumnLabel;
+
+    const recCodeEl = document.getElementById('injection-recommended-code');
+    if (recCodeEl) recCodeEl.textContent = prof.recommendedFilesCode;
+
+    if (!injectionState || !injectionState.parsedRecords || injectionState.parsedRecords.length === 0) {
+      const dropLbl = document.getElementById('injection-dropzone-label');
+      if (dropLbl) dropLbl.textContent = prof.dropzoneHeadline;
+    }
+
+    const dropSub = document.getElementById('injection-dropzone-subtext');
+    if (dropSub) dropSub.textContent = prof.dropzoneSubtext;
+
+    const resolvedSheetLabel = sheetName ? `${sheetName} (${prof.divisionLabel})` : `${prof.divisionLabel} Stocks`;
+    const confSheetEl = document.getElementById('confirm-inj-sheet-name');
+    if (confSheetEl) confSheetEl.textContent = resolvedSheetLabel;
+    const revSheetEl = document.getElementById('revert-inj-sheet-name');
+    if (revSheetEl) revSheetEl.textContent = resolvedSheetLabel;
+
+    const exitHead = document.getElementById('exit-modal-heading');
+    if (exitHead) exitHead.textContent = `Exit ${prof.divisionLabel} Monitoring?`;
+    const exitAppName = document.getElementById('exit-modal-app-name');
+    if (exitAppName) exitAppName.textContent = prof.headerTitle;
+    const reopenBtn = document.getElementById('btn-reopen-pharmacy-app');
+    if (reopenBtn) reopenBtn.textContent = `🔄 Re-open ${prof.divisionLabel} Monitoring`;
+  }
+
+  function openDivisionSwitcherModal() {
+    const errEl = document.getElementById('switch-division-error');
+    const pwdEl = document.getElementById('switch-division-password');
+    if (errEl) errEl.style.display = 'none';
+    if (pwdEl) pwdEl.value = '';
+
+    selectDivisionOptionInModal(state.divisionKey || 'WAREHOUSE');
+
+    // Render sibling links if any URLs are configured in CONFIG.SIBLING_APP_URLS
+    const linksWrap = document.getElementById('division-sibling-links-wrap');
+    const linksList = document.getElementById('division-sibling-links-list');
+    if (linksWrap && linksList) {
+      linksList.innerHTML = '';
+      const urls = state.siblingAppUrls || {};
+      let addedAny = false;
+      ['WAREHOUSE', 'STORAGE', 'DISPENSING'].forEach(k => {
+        const u = String(urls[k] || '').trim();
+        if (u && k !== state.divisionKey) {
+          const p = FRONTEND_DIVISION_PROFILES[k];
+          const a = document.createElement('a');
+          a.href = u;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.className = 'btn btn-outline btn-sm';
+          a.style.textDecoration = 'none';
+          a.textContent = `${p.icon} Open ${p.divisionLabel} App ↗`;
+          linksList.appendChild(a);
+          addedAny = true;
+        }
+      });
+      linksWrap.style.display = addedAny ? 'block' : 'none';
+    }
+
+    const isPreviewMode = !(typeof google !== 'undefined' && google.script && google.script.run);
+    const pwdGroup = document.getElementById('switch-division-pwd-group');
+    if (pwdGroup) {
+      pwdGroup.style.display = isPreviewMode ? 'none' : 'block';
+    }
+
+    const modal = document.getElementById('modal-switch-division');
+    if (modal) modal.style.display = 'flex';
+    if (!isPreviewMode && pwdEl) {
+      setTimeout(() => pwdEl.focus(), 100);
+    }
+  }
+
+  function selectDivisionOptionInModal(divKey) {
+    const cleanKey = FRONTEND_DIVISION_PROFILES[divKey] ? divKey : 'WAREHOUSE';
+    const hiddenEl = document.getElementById('switch-division-selected-key');
+    if (hiddenEl) hiddenEl.value = cleanKey;
+
+    ['WAREHOUSE', 'STORAGE', 'DISPENSING'].forEach(k => {
+      const card = document.getElementById('div-opt-' + k);
+      if (card) {
+        if (k === cleanKey) card.classList.add('selected');
+        else card.classList.remove('selected');
+      }
+    });
+  }
+
+  function submitSwitchDivisionEdition() {
+    const selectedKey = (document.getElementById('switch-division-selected-key').value || 'WAREHOUSE').trim().toUpperCase();
+    const pwd = (document.getElementById('switch-division-password').value || '').trim();
+    const errEl = document.getElementById('switch-division-error');
+    const btn = document.getElementById('btn-confirm-switch-division');
+
+    if (errEl) errEl.style.display = 'none';
+
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      if (!pwd) {
+        if (errEl) {
+          errEl.textContent = 'Please enter the Admin Password to change this workbook\'s App Edition.';
+          errEl.style.display = 'block';
+        }
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Saving Edition...';
+      }
+
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✓ Save App Edition';
+          }
+          if (!res || !res.success) {
+            if (errEl) {
+              errEl.textContent = (res && res.error) ? res.error : 'Failed to save edition.';
+              errEl.style.display = 'block';
+            }
+            return;
+          }
+          state.urlDivisionOverride = '';
+          applyDivisionProfileToUi(res.divisionProfile, state.sheetName);
+          renderInventoryTable();
+          closeModal('modal-switch-division');
+          showToast(res.message || 'App Edition updated!', 'success');
+        })
+        .withFailureHandler((err) => {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✓ Save App Edition';
+          }
+          if (errEl) {
+            errEl.textContent = err.message || 'Server error while saving edition.';
+            errEl.style.display = 'block';
+          }
+        })
+        .setAppDivisionEditionAdmin(pwd, selectedKey);
+    } else {
+      // Instant edition switching in local preview.html
+      const prof = FRONTEND_DIVISION_PROFILES[selectedKey] || FRONTEND_DIVISION_PROFILES.WAREHOUSE;
+      applyDivisionProfileToUi(prof, state.sheetName);
+      renderInventoryTable();
+      closeModal('modal-switch-division');
+      showToast(`[Preview] Switched to Edition ${prof.editionNumber}: ${prof.headerTitle}!`, 'success');
+    }
   }
 
 </script>
