@@ -54,15 +54,15 @@ const DIVISION_PROFILES = {
     icon: '🏢',
     themeKey: 'warehouse',
     headerTitle: 'Pharmacy Warehouse Monitoring',
-    subtitle: 'Hospital Bulk Reserve, Supplier Deliveries, FEFO Expiry Tracking & Issuance',
+    subtitle: 'Hospital Bulk Reserve, Supplier Deliveries, FEFO Expiry Tracking & Stock Transfers',
     qtyColumnLabel: 'Warehouse Qty',
     totalUnitsLabel: 'Total Warehouse Units',
     sheetQtyHeader: 'QTY STORAGE',
-    expectedFileTypes: ['WAREHOUSE_ISSUANCE', 'STORAGE_ISSUANCE', 'DISPENSING_ISSUANCE', 'CONSUMPTION', 'HIS_CLEANED'],
-    strictFileTypes: false,
-    dropzoneHeadline: 'Drag & drop your cleaned Warehouse / HIS files here, or click to browse',
-    dropzoneSubtext: 'Supports Warehouse Issuance or combined daily HIS files (.csv & .xlsx)',
-    recommendedFilesCode: 'ISSUANCE_WAREHOUSE_CLEANED / DAILY HIS FILES',
+    expectedFileTypes: ['WAREHOUSE_ISSUANCE'],
+    strictFileTypes: true,
+    dropzoneHeadline: 'Upload Daily Warehouse Stock Issuance / Transfer Report',
+    dropzoneSubtext: 'Click the button to search & select your downloadable HIS Stock Issuance file (e.g. STOCK_ISSUANCES_WHSE_MMDDYYYY.csv)',
+    recommendedFilesCode: 'STOCK_ISSUANCES_WHSE_MMDDYYYY.csv',
     baselineColIndex: 38
   },
   STORAGE: {
@@ -79,8 +79,8 @@ const DIVISION_PROFILES = {
     sheetQtyHeader: 'QTY STORAGE',
     expectedFileTypes: ['STORAGE_ISSUANCE', 'HIS_CLEANED'],
     strictFileTypes: true,
-    dropzoneHeadline: 'Drag & drop your cleaned Storage Issuance file(s) here, or click to browse',
-    dropzoneSubtext: 'Recommended for Storage: ISSUANCE_STORAGE_CLEANED • Supports .csv & .xlsx',
+    dropzoneHeadline: 'Upload Daily Storage Stock Issuance File',
+    dropzoneSubtext: 'Click the button to browse & select ISSUANCE_STORAGE_CLEANED (.csv / .xlsx)',
     recommendedFilesCode: 'ISSUANCE_STORAGE_CLEANED',
     baselineColIndex: 38
   },
@@ -98,8 +98,8 @@ const DIVISION_PROFILES = {
     sheetQtyHeader: 'QTY STORAGE',
     expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE', 'HIS_CLEANED'],
     strictFileTypes: true,
-    dropzoneHeadline: 'Drag & drop your cleaned Dispensing & Consumption files here, or click to browse',
-    dropzoneSubtext: 'Recommended for Dispensing: CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED (.csv & .xlsx)',
+    dropzoneHeadline: 'Upload Daily Dispensing & Consumption Files',
+    dropzoneSubtext: 'Click the button to browse & select CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED (.csv / .xlsx)',
     recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED',
     baselineColIndex: 38
   }
@@ -277,12 +277,14 @@ function setAppDivisionEditionAdmin(password, divisionKey) {
  * Supports optional ?app=warehouse|storage|dispensing URL query override
  */
 function doGet(e) {
-  const queryDiv = (e && e.parameter && (e.parameter.app || e.parameter.division))
+  const rawQueryDiv = (e && e.parameter && (e.parameter.app || e.parameter.division))
     ? String(e.parameter.app || e.parameter.division).trim().toUpperCase()
     : '';
-  const activeProf = getActiveDivisionProfile(queryDiv);
+  const validQueryDiv = DIVISION_PROFILES[rawQueryDiv] ? rawQueryDiv : '';
+  const activeProf = getActiveDivisionProfile(validQueryDiv);
   const tpl = HtmlService.createTemplateFromFile('Index');
   tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  tpl.URL_DIVISION_OVERRIDE = validQueryDiv;
   return tpl
     .evaluate()
     .setTitle(`[${activeProf.divisionKey}] ${activeProf.headerTitle} - ARMMC`)
@@ -297,6 +299,7 @@ function showSidebar() {
   const activeProf = getActiveDivisionProfile();
   const tpl = HtmlService.createTemplateFromFile('Index');
   tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  tpl.URL_DIVISION_OVERRIDE = '';
   const html = tpl
     .evaluate()
     .setTitle(`[${activeProf.divisionKey}] ${activeProf.headerTitle} - ARMMC`);
@@ -310,6 +313,7 @@ function showDialog() {
   const activeProf = getActiveDivisionProfile();
   const tpl = HtmlService.createTemplateFromFile('Index');
   tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  tpl.URL_DIVISION_OVERRIDE = '';
   const html = tpl
     .evaluate()
     .setWidth(1200)
@@ -659,6 +663,8 @@ function getInventoryData(divisionOverride) {
     let info = getInventorySheetInfo();
     const rows = [];
     const ssTz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+    const currentYear = parseInt(Utilities.formatDate(new Date(), ssTz, 'yyyy'), 10) || new Date().getFullYear();
+    const nextYear = currentYear + 1;
 
     // AppSheet-style UNIQUEID() Hardening: Auto-ensure 'BATCH ID' column & stamp permanent BID-XXXXXXXX on unstamped rows
     if (info.values.length > 1) {
@@ -785,16 +791,16 @@ function getInventoryData(divisionOverride) {
         }
       }
 
-      let expStatus = 'SAFE'; // CRITICAL_2026, NEAR_2027, SAFE, EXPIRED, NO_EXPIRY, PENDING_COUNT
+      let expStatus = 'SAFE'; // CRITICAL_2026 (currentYear), NEAR_2027 (nextYear), SAFE, EXPIRED, NO_EXPIRY, PENDING_COUNT
       if (isPendingCount) {
         expStatus = 'PENDING_COUNT';
       } else if (!expYear) {
         expStatus = 'NO_EXPIRY';
-      } else if (expYear < 2026) {
+      } else if (expYear < currentYear) {
         expStatus = 'EXPIRED';
-      } else if (expYear === 2026) {
+      } else if (expYear === currentYear) {
         expStatus = 'CRITICAL_2026';
-      } else if (expYear === 2027) {
+      } else if (expYear === nextYear) {
         expStatus = 'NEAR_2027';
       } else {
         expStatus = 'SAFE';
@@ -852,6 +858,8 @@ function getInventoryData(divisionOverride) {
       items: rows,
       catalog: masterCatalogRes.catalog || [],
       uomList: CONFIG.STANDARD_UOM_LIST,
+      currentYear: currentYear,
+      nextYear: nextYear,
       divisionProfile: activeProfile,
       allDivisionProfiles: DIVISION_PROFILES,
       siblingAppUrls: CONFIG.SIBLING_APP_URLS || {}
@@ -1778,14 +1786,16 @@ function cleanLogExpiryValue(rawVal, itemCode, brandName, inventoryInfo) {
     }
   }
 
+  const curCoerceYear = new Date().getFullYear();
+
   // 2. If rawVal is a Date object (coerced by Google Sheets date parser)
   if (rawVal instanceof Date) {
     const yr = rawVal.getFullYear();
     const day = rawVal.getDate();
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const mon = months[rawVal.getMonth()];
-    // If year was defaulted to 2026 and day is 26..31, the day was originally the 2-digit year (e.g. Jun-30 -> June 2030)
-    if (yr === 2026 && day >= 26) {
+    // If year was defaulted to the entry year (2026..curCoerceYear) and day is 26..31, the day was originally the 2-digit year (e.g. Jun-30 -> June 2030)
+    if (yr >= 2026 && yr <= curCoerceYear && day >= 26) {
       return `${mon}-${day}`;
     }
     return `${mon}-${String(yr).slice(-2)}`;
@@ -1807,7 +1817,7 @@ function cleanLogExpiryValue(rawVal, itemCode, brandName, inventoryInfo) {
     const mon = mLongTs[1].charAt(0).toUpperCase() + mLongTs[1].slice(1).toLowerCase();
     const day = parseInt(mLongTs[2], 10);
     const yr = parseInt(mLongTs[3], 10);
-    if (yr === 2026 && day >= 26) {
+    if (yr >= 2026 && yr <= curCoerceYear && day >= 26) {
       return `${mon}-${day}`;
     }
     return `${mon}-${String(yr).slice(-2)}`;
@@ -1820,7 +1830,7 @@ function cleanLogExpiryValue(rawVal, itemCode, brandName, inventoryInfo) {
     const day = d.getDate();
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const mon = months[d.getMonth()];
-    if (yr === 2026 && day >= 26) {
+    if (yr >= 2026 && yr <= curCoerceYear && day >= 26) {
       return `${mon}-${day}`;
     }
     return `${mon}-${String(yr).slice(-2)}`;
@@ -3155,6 +3165,34 @@ function checkDuplicateInjectionFiles(sourceFileName) {
   }
 }
 
+/**
+ * Classifies an ARMMC Item Code + Description into 1 of 5 Procurement Categories
+ */
+function getProcurementCategoryBackend_(itemCode, itemDesc) {
+  const c = String(itemCode || '').trim().toUpperCase();
+  const d = String(itemDesc || '').trim();
+  if (c.startsWith('DMDON') || c.startsWith('DMCSP') || /^\(\s*(DON|DONCSP|DOH)\b/i.test(d)) return 'DONATION';
+  if (c.startsWith('DMEP') || /^\(\s*(EP|EMERGENCY)\b/i.test(d)) return 'EMERGENCY';
+  if (c.startsWith('DMC') || /^\(\s*(C|CONSIGNMENT)\s*\)/i.test(d)) return 'CONSIGNMENT';
+  if (c.startsWith('DMR')) return 'REGULAR';
+  return 'OTHERS';
+}
+
+function buildInjectionSourceDetail_(rec, fallbackFileType) {
+  let sourceDetail = (rec.fileType || fallbackFileType || 'HIS Report');
+  if (rec.recipientSummary) {
+    sourceDetail += ' → ' + String(rec.recipientSummary).trim();
+  } else if (rec.consumptionQty || rec.storageQty || rec.dispensingQty || rec.wardsQty) {
+    const breakdown = [];
+    if (rec.storageQty) breakdown.push('Pharm Storage: ' + rec.storageQty);
+    if (rec.wardsQty) breakdown.push('Wards/Depts: ' + rec.wardsQty);
+    if (rec.dispensingQty) breakdown.push('Disp: ' + rec.dispensingQty);
+    if (rec.consumptionQty) breakdown.push('Cons: ' + rec.consumptionQty);
+    sourceDetail += ' [' + breakdown.join(', ') + ']';
+  }
+  return sourceDetail;
+}
+
 function executeFileInjectionDeduction(payload) {
   const lock = LockService.getScriptLock();
   lock.waitLock(45000); // 45-second atomic lock to guarantee concurrency safety
@@ -3241,6 +3279,7 @@ function executeFileInjectionDeduction(payload) {
         itemCode: code,
         desc: String(row[info.colDesc] || '').trim(),
         cleanDesc: cleanGenericDesc(row[info.colDesc]),
+        procCat: getProcurementCategoryBackend_(code, row[info.colDesc]),
         numericCode: extractNumericPart(code),
         brand: info.colBrand !== -1 ? String(row[info.colBrand] || '').trim() : '',
         uom: info.colUom !== -1 ? String(row[info.colUom] || '').trim() : '',
@@ -3285,21 +3324,31 @@ function executeFileInjectionDeduction(payload) {
 
       if (toDeduct <= 0) continue; // Only process positive deductions
 
-      // 3-tier matching:
-      // Tier 1: exact code match
-      // Tier 2: numeric code part (e.g. 001032)
-      // Tier 3: clean generic description match
+      const recProcCat = getProcurementCategoryBackend_(rawCode, rawDesc);
+
+      // 4-tier procurement-safe matching (prevents Consignment/Donation from deducting Regular stock):
+      // Tier 1: exact Item Code match
+      // Tier 2: same Procurement Category + numeric DCI code core + compatible description
+      // Tier 3: same Procurement Category + exact normalized generic description (handles long BizBox codes)
+      // Tier 4: exact normalized generic description fallback ONLY when record has no conflicting procurement prefix
       let matchingBatches = batchList.filter(b => b.itemCode === rawCode);
       if (matchingBatches.length === 0 && numCode) {
         matchingBatches = batchList.filter(b => {
           if (b.numericCode !== numCode) return false;
-          // Guard against numeric collision across distinct medicines (e.g. Tamoxifen 000010 vs D5NSS 000010)
+          if (recProcCat !== 'OTHERS' && b.procCat !== recProcCat) return false;
           if (!normDesc || !b.cleanDesc) return true;
           return b.cleanDesc === normDesc || b.cleanDesc.includes(normDesc) || normDesc.includes(b.cleanDesc);
         });
       }
-      if (matchingBatches.length === 0 && normDesc) {
-        matchingBatches = batchList.filter(b => b.cleanDesc === normDesc || b.cleanDesc.includes(normDesc) || normDesc.includes(b.cleanDesc));
+      if (matchingBatches.length === 0 && normDesc && recProcCat !== 'OTHERS') {
+        matchingBatches = batchList.filter(b => b.procCat === recProcCat && b.cleanDesc === normDesc);
+      }
+      if (matchingBatches.length === 0 && normDesc && recProcCat === 'OTHERS') {
+        const descCandidates = batchList.filter(b => b.cleanDesc === normDesc);
+        const distinctCats = new Set(descCandidates.map(b => b.procCat));
+        if (distinctCats.size <= 1) {
+          matchingBatches = descCandidates;
+        }
       }
 
       if (matchingBatches.length === 0) {
@@ -3311,14 +3360,7 @@ function executeFileInjectionDeduction(payload) {
         });
 
         // CRITICAL AUDIT: Log unmatched item into STOCK_OUT_LOG so auditors have a complete trail
-        let sourceDetail = (rec.fileType || fileType || 'HIS Cleaned');
-        if (rec.consumptionQty || rec.storageQty || rec.dispensingQty) {
-          const breakdown = [];
-          if (rec.consumptionQty) breakdown.push('Cons: ' + rec.consumptionQty);
-          if (rec.storageQty) breakdown.push('Storage: ' + rec.storageQty);
-          if (rec.dispensingQty) breakdown.push('Disp: ' + rec.dispensingQty);
-          sourceDetail += ' [' + breakdown.join(', ') + ']';
-        }
+        const sourceDetail = buildInjectionSourceDetail_(rec, fileType);
 
         queueLogRow({
           timestamp: nowObj,
@@ -3366,15 +3408,7 @@ function executeFileInjectionDeduction(payload) {
         // Log transaction in STOCK_OUT_LOG
         const resolvedExp = normalizeExpiryString(b.rawExp, ssTz);
         const resolvedUom = b.uom || inferUomFromDescription(b.desc);
-
-        let sourceDetail = (rec.fileType || fileType || 'HIS Cleaned');
-        if (rec.consumptionQty || rec.storageQty || rec.dispensingQty) {
-          const breakdown = [];
-          if (rec.consumptionQty) breakdown.push('Cons: ' + rec.consumptionQty);
-          if (rec.storageQty) breakdown.push('Storage: ' + rec.storageQty);
-          if (rec.dispensingQty) breakdown.push('Disp: ' + rec.dispensingQty);
-          sourceDetail += ' [' + breakdown.join(', ') + ']';
-        }
+        const sourceDetail = buildInjectionSourceDetail_(rec, fileType);
 
         queueLogRow({
           timestamp: nowObj,
@@ -3412,15 +3446,7 @@ function executeFileInjectionDeduction(payload) {
         const resolvedUom = repBatch ? (repBatch.uom || inferUomFromDescription(repBatch.desc)) : inferUomFromDescription(rawDesc);
         const resolvedBrand = repBatch ? (repBatch.brand || 'Standard') : '--';
         const resolvedPrice = repBatch ? repBatch.price : 0;
-
-        let sourceDetail = (rec.fileType || fileType || 'HIS Cleaned');
-        if (rec.consumptionQty || rec.storageQty || rec.dispensingQty) {
-          const breakdown = [];
-          if (rec.consumptionQty) breakdown.push('Cons: ' + rec.consumptionQty);
-          if (rec.storageQty) breakdown.push('Storage: ' + rec.storageQty);
-          if (rec.dispensingQty) breakdown.push('Disp: ' + rec.dispensingQty);
-          sourceDetail += ' [' + breakdown.join(', ') + ']';
-        }
+        const sourceDetail = buildInjectionSourceDetail_(rec, fileType);
 
         const fulfilled = toDeduct - needed;
         const shortageRemark = (fulfilled > 0)
@@ -3645,7 +3671,11 @@ function revertFileInjection(payload) {
  * Menu Dialog: Shows File Injection Dialog
  */
 function showFileInjectionDialog() {
-  const html = HtmlService.createTemplateFromFile('Index')
+  const activeProf = getActiveDivisionProfile();
+  const tpl = HtmlService.createTemplateFromFile('Index');
+  tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  tpl.URL_DIVISION_OVERRIDE = '';
+  const html = tpl
     .evaluate()
     .setWidth(1000)
     .setHeight(700)
@@ -3657,7 +3687,11 @@ function showFileInjectionDialog() {
  * Menu Dialog: Shows Medicine Audit Trail & Ledger Dialog
  */
 function showMedicineAuditTrailDialog() {
-  const html = HtmlService.createTemplateFromFile('Index')
+  const activeProf = getActiveDivisionProfile();
+  const tpl = HtmlService.createTemplateFromFile('Index');
+  tpl.INITIAL_DIVISION_KEY = activeProf.divisionKey;
+  tpl.URL_DIVISION_OVERRIDE = '';
+  const html = tpl
     .evaluate()
     .setWidth(1050)
     .setHeight(720)

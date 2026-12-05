@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-server-division="<?= typeof INITIAL_DIVISION_KEY !== 'undefined' ? INITIAL_DIVISION_KEY : '' ?>" data-url-division="<?= typeof URL_DIVISION_OVERRIDE !== 'undefined' ? URL_DIVISION_OVERRIDE : '' ?>">
 
 <head>
   <base target="_top">
@@ -254,8 +254,8 @@
 
           <select id="filter-status" class="filter-select" onchange="applyFilter()">
             <option value="ALL">All Expiry Statuses</option>
-            <option value="CRITICAL_2026">Critical Expiry (Immediate Risk)</option>
-            <option value="NEAR_2027">Near-Term Expiry</option>
+            <option value="CRITICAL_2026" id="opt-filter-critical">Critical Expiry (Immediate Risk)</option>
+            <option value="NEAR_2027" id="opt-filter-near">Near-Term Expiry</option>
             <option value="SAFE">Safe Stock</option>
             <option value="PENDING_COUNT">⚠️ Pending Physical Count</option>
             <option value="NO_EXPIRY">Missing Expiry Date</option>
@@ -333,33 +333,60 @@
           <div
             style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
             <div>
-              <h2
+              <h2 id="injection-card-heading"
                 style="font-size:16px; font-weight:700; color:#0f172a; margin:0; display:flex; align-items:center; gap:8px;">
-                <span>⚡ Daily File Injection & Cascading FEFO Deductions</span>
+                <span>⚡ Daily Stock Issuance Upload &amp; Cascading FEFO Deductions</span>
               </h2>
               <p id="injection-subtitle-desc" style="font-size:12px; color:#64748b; margin:4px 0 0 0;">
-                Inject cleaned daily HIS files (<code id="injection-recommended-code"
-                  style="background:#f1f5f9; padding:2px 4px; border-radius:4px; font-weight:600;">ISSUANCE_WAREHOUSE_CLEANED / DAILY HIS FILES</code>)
-                to automatically calculate and deduct stock from earliest-expiring batches.
+                Upload your downloadable HIS Stock Issuance report (<code id="injection-recommended-code"
+                  style="background:#f1f5f9; padding:2px 4px; border-radius:4px; font-weight:600;">STOCK_ISSUANCES_WHSE_MMDDYYYY.csv</code>)
+                to automatically calculate transfers to Wards, Storage &amp; Departments and deduct earliest-expiring batches.
               </p>
             </div>
             <div style="font-size:12px; color:#475569; font-weight:600;">
-              Source Folder: <span
-                style="font-family:monospace; color:#2563eb; background:#eff6ff; padding:2px 6px; border-radius:4px;">DAILY_FINAL_RESULTS</span>
+              Accepted Formats: <span
+                style="font-family:monospace; color:#2563eb; background:#eff6ff; padding:2px 6px; border-radius:4px;">.csv / .xlsx / .xls</span>
             </div>
           </div>
 
-          <!-- Drag and Drop Zone -->
-          <div id="injection-dropzone" class="injection-dropzone"
-            onclick="document.getElementById('injection-file-input').click()">
+          <!-- Button-Driven File Selector Panel (No Drag-and-Drop) -->
+          <div id="injection-dropzone" class="injection-upload-panel">
             <input type="file" id="injection-file-input" accept=".csv, .xlsx, .xls" multiple style="display:none;"
               onchange="handleInjectionFileSelected(event)">
-            <div style="font-size:32px; margin-bottom:8px;">📁</div>
-            <div style="font-weight:700; color:#1e293b; font-size:14px;" id="injection-dropzone-label">
-              Drag &amp; drop your cleaned Warehouse / HIS files here, or click to browse
+            <div class="injection-upload-info">
+              <div class="injection-upload-icon">📂</div>
+              <div>
+                <div class="injection-upload-title" id="injection-dropzone-label">
+                  Upload Daily Warehouse Stock Issuance / Transfer Report
+                </div>
+                <div class="injection-upload-subtext" id="injection-dropzone-subtext">
+                  Click the button to browse &amp; select your downloadable HIS Stock Issuance file (e.g. <strong>STOCK_ISSUANCES_WHSE_12022026.csv</strong>)
+                </div>
+                <div class="injection-req-pills" id="injection-req-pills">
+                  <span class="injection-req-pill">✓ .csv / .xlsx / .xls</span>
+                  <span class="injection-req-pill">✓ Col A1: Item Code</span>
+                  <span class="injection-req-pill">✓ Ward / Storage / Dept Columns</span>
+                </div>
+              </div>
             </div>
-            <div style="font-size:12px; color:#64748b; margin-top:4px;" id="injection-dropzone-subtext">
-              Supports Warehouse Issuance or combined daily HIS files • <strong>.csv</strong> &amp; <strong>.xlsx</strong>
+            <div class="injection-upload-actions">
+              <button type="button" id="btn-browse-injection-file" class="btn btn-primary injection-browse-btn"
+                onclick="document.getElementById('injection-file-input').click()">
+                🔍 Browse &amp; Select File to Upload
+              </button>
+            </div>
+          </div>
+
+          <!-- Strict File Validation Error Banner (Shown if selected file fails requirements) -->
+          <div id="injection-validation-error" class="injection-validation-error" style="display:none;">
+            <div style="display:flex; align-items:flex-start; gap:10px;">
+              <span style="font-size:18px; line-height:1;">❌</span>
+              <div style="flex:1;">
+                <div style="font-weight:800; font-size:12.5px; text-transform:uppercase; letter-spacing:0.3px;">
+                  Uploaded File Does Not Meet Requirements
+                </div>
+                <div id="injection-validation-error-detail" style="font-size:12px; margin-top:3px; line-height:1.45;"></div>
+              </div>
             </div>
           </div>
 
@@ -432,6 +459,14 @@
               </div>
             </div>
 
+            <!-- Zero-Stock Warehouse Sheet Pre-Check Advisory -->
+            <div id="injection-zero-sheet-warning" class="injection-zero-sheet-banner" style="display:none;">
+              <div style="display:flex; align-items:flex-start; gap:10px;">
+                <span style="font-size:18px; line-height:1;">ℹ️</span>
+                <div style="flex:1;" id="injection-zero-sheet-detail"></div>
+              </div>
+            </div>
+
             <!-- Stats Ribbon -->
             <div
               style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-top:12px; padding-top:12px; border-top:1px solid #e2e8f0;">
@@ -446,6 +481,14 @@
               <div>
                 <span style="font-size:11px; color:#64748b;">Total Units to Deduct</span>
                 <div id="stat-inj-deduct-units" style="font-size:16px; font-weight:700; color:#dc2626;">0</div>
+              </div>
+              <div id="stat-inj-whse-storage-wrap" style="display:none;">
+                <span style="font-size:11px; color:#64748b;">🏥 To Pharm Storage</span>
+                <div id="stat-inj-whse-storage" style="font-size:16px; font-weight:700; color:#7c3aed;">0</div>
+              </div>
+              <div id="stat-inj-whse-wards-wrap" style="display:none;">
+                <span style="font-size:11px; color:#64748b;">🛏️ To Wards &amp; Depts</span>
+                <div id="stat-inj-whse-wards" style="font-size:16px; font-weight:700; color:#0284c7;">0</div>
               </div>
               <div>
                 <span style="font-size:11px; color:#64748b;">Batches Impacted</span>
@@ -468,7 +511,13 @@
                 </svg>
               </span>
               <input type="text" id="injection-preview-search" class="search-input"
-                placeholder="Search preview items by code or description..." oninput="filterInjectionPreviewTable()">
+                placeholder="Search preview by code, medicine, or ward/department (e.g. Pharmacy Storage, Ortho)..." oninput="filterInjectionPreviewTable()">
+            </div>
+            <div class="inj-dest-filter-pills" id="inj-dest-filter-pills">
+              <button type="button" class="source-pill active" data-dest="ALL" onclick="setInjectionDestFilter('ALL', event)">All Items</button>
+              <button type="button" class="source-pill" data-dest="STORAGE" onclick="setInjectionDestFilter('STORAGE', event)">🏥 To Storage</button>
+              <button type="button" class="source-pill" data-dest="WARDS" onclick="setInjectionDestFilter('WARDS', event)">🛏️ To Wards &amp; Depts</button>
+              <button type="button" class="source-pill" data-dest="ISSUES" onclick="setInjectionDestFilter('ISSUES', event)">⚠️ Shortages / Unmapped</button>
             </div>
             <div style="font-size:12px; color:#64748b; font-weight:600;" id="injection-preview-counter">
               Showing 0 items
@@ -481,7 +530,7 @@
                 <tr>
                   <th style="width:110px;">Item Code</th>
                   <th>Medicine Description</th>
-                  <th style="width:180px;">Source Breakdown</th>
+                  <th style="width:220px;">Issued To (Destination Breakdown)</th>
                   <th style="width:110px; text-align:right;">Total Injected</th>
                   <th style="width:100px; text-align:right;">Current Stock</th>
                   <th>Cascading FEFO Deduction Plan (Per Batch)</th>

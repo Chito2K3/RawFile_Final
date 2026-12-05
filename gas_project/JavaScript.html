@@ -29,11 +29,11 @@
       subtitle: 'Central Pharmacy Storage Inventory, FEFO Expiry Tracking & Satellite Issuance',
       qtyColumnLabel: 'Storage Qty',
       totalUnitsLabel: 'Total Storage Units',
-      expectedFileTypes: ['STORAGE_ISSUANCE', 'HIS_CLEANED'],
+      expectedFileTypes: ['STORAGE_ISSUANCE'],
       strictFileTypes: true,
-      dropzoneHeadline: 'Drag & drop your cleaned Storage Issuance file(s) here, or click to browse',
-      dropzoneSubtext: 'Recommended for Storage: ISSUANCE_STORAGE_CLEANED • Supports .csv & .xlsx',
-      recommendedFilesCode: 'ISSUANCE_STORAGE_CLEANED'
+      dropzoneHeadline: 'Upload Daily Storage Stock Issuance / Transfer Report',
+      dropzoneSubtext: 'Click the button below to search & select your downloadable HIS Storage Issuance file (e.g. STOCK_ISSUANCES_STORAGE_MMDDYYYY.csv)',
+      recommendedFilesCode: 'STOCK_ISSUANCES_STORAGE_MMDDYYYY.csv'
     },
     DISPENSING: {
       divisionKey: 'DISPENSING',
@@ -46,19 +46,24 @@
       subtitle: 'Frontline Patient Dispensing, Daily Consumption, FEFO Expiry Tracking & Stock-Out',
       qtyColumnLabel: 'Dispensing Qty',
       totalUnitsLabel: 'Total Dispensing Units',
-      expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE', 'HIS_CLEANED'],
+      expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE'],
       strictFileTypes: true,
-      dropzoneHeadline: 'Drag & drop your cleaned Dispensing & Consumption files here, or click to browse',
-      dropzoneSubtext: 'Recommended for Dispensing: CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED • .csv & .xlsx',
-      recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED'
+      dropzoneHeadline: 'Upload Daily Dispensing & Consignment Consumption Reports',
+      dropzoneSubtext: 'Click the button below to select Item_Consumption_Report_DISP_MMDDYYYY & Item_Consumption_Report_CONS_MMDDYYYY (reads Col A, B & H)',
+      recommendedFilesCode: 'Item_Consumption_Report_DISP + CONS (.csv / .xlsx)'
     }
   };
+
+  // Dynamic Rolling Expiry Horizon (auto-rolls over every calendar year)
+  const DEFAULT_CURRENT_YEAR = new Date().getFullYear();
 
   // Global Application State
   const state = {
     divisionKey: 'WAREHOUSE',
     divisionProfile: FRONTEND_DIVISION_PROFILES.WAREHOUSE,
     urlDivisionOverride: '',
+    currentYear: DEFAULT_CURRENT_YEAR,
+    nextYear: DEFAULT_CURRENT_YEAR + 1,
     siblingAppUrls: {},
     sheetName: '',
     items: [],
@@ -160,9 +165,27 @@
     }
   }
 
+  function syncExpiryYearLabelsToUi() {
+    const curYr = state.currentYear || DEFAULT_CURRENT_YEAR;
+    const nxtYr = state.nextYear || (curYr + 1);
+
+    const critLbl = document.getElementById('stat-label-critical');
+    if (critLbl) critLbl.textContent = `Critical Risk (${curYr})`;
+
+    const nearLbl = document.getElementById('stat-label-near');
+    if (nearLbl) nearLbl.textContent = `Near-Term (${nxtYr})`;
+
+    const critOpt = document.getElementById('opt-filter-critical');
+    if (critOpt) critOpt.textContent = `${curYr} Critical Expiry (Immediate Risk)`;
+
+    const nearOpt = document.getElementById('opt-filter-near');
+    if (nearOpt) nearOpt.textContent = `${nxtYr} Near-Term Expiry`;
+  }
+
   // On DOM Ready
   document.addEventListener('DOMContentLoaded', () => {
     initDivisionProfileFromUrl();
+    syncExpiryYearLabelsToUi();
     initTabs();
     setupComboboxEvents();
     loadInventory();
@@ -313,17 +336,25 @@
     } else {
       // Mock Data for local testing / preview outside Google Apps Script
       console.warn("Running in preview mode (mock data with Brand, Price & Sheet1 Master Catalog)");
+      const mCurYr = state.currentYear || DEFAULT_CURRENT_YEAR;
+      const mNxtYr = mCurYr + 1;
+      const curShort = String(mCurYr).slice(-2);
+      const nxtShort = String(mNxtYr).slice(-2);
+      const safe1Short = String(mCurYr + 2).slice(-2);
+      const safe2Short = String(mCurYr + 3).slice(-2);
       setTimeout(() => {
         if (refreshIcon) refreshIcon.classList.remove('spin-icon-active');
         if (refreshBtn) refreshBtn.disabled = false;
         onInventoryLoaded({
           success: true,
+          currentYear: mCurYr,
+          nextYear: mNxtYr,
           items: [
-            { rowIndex: 2, batchId: 'BID-A8F1C3E2', itemCode: 'DMDON001151', itemDesc: '(DON) CARBAMAZEPINE 200MG TABLET', brandName: 'Tegretol', uom: 'Tablet', qty: 3950, expDate: 'Feb-27', expYear: 2027, expStatus: 'NEAR_2027', acquisitionPrice: 12.50, dateOut: '2026-10-14', isDonation: true, isZeroStock: false },
-            { rowIndex: 3, batchId: 'BID-9D4E2B1A', itemCode: 'DMR000422', itemDesc: 'ESCITALOPRAM 10 MG TABLET', brandName: 'Lexapro', uom: 'Tablet', qty: 600, expDate: 'Mar-26', expYear: 2026, expStatus: 'CRITICAL_2026', acquisitionPrice: 28.00, dateOut: '2026-10-12', isDonation: false, isZeroStock: false },
-            { rowIndex: 4, batchId: 'BID-5C7A901F', itemCode: 'DMR000451', itemDesc: 'FLUCONAZOLE 200MG CAPSULE', brandName: 'Diflucan', uom: 'Capsule', qty: 200, expDate: 'Jun-28', expYear: 2028, expStatus: 'SAFE', acquisitionPrice: 125.00, dateOut: '', isDonation: false, isZeroStock: false },
-            { rowIndex: 5, batchId: 'BID-3E12D84C', itemCode: 'DMR000451', itemDesc: 'FLUCONAZOLE 200MG CAPSULE', brandName: 'Flucan', uom: 'Capsule', qty: 2000, expDate: 'Apr-29', expYear: 2029, expStatus: 'SAFE', acquisitionPrice: 45.00, dateOut: '2026-10-10', isDonation: false, isZeroStock: false },
-            { rowIndex: 6, batchId: 'BID-7B6194AA', itemCode: 'DMR001125', itemDesc: 'ZOLEDRONIC ACID 4MG/5ML VIAL', brandName: 'Zometa', uom: 'Vial', qty: 0, expDate: 'Oct-27', expYear: 2027, expStatus: 'NEAR_2027', acquisitionPrice: 3500.00, dateOut: '2026-10-08', isDonation: false, isZeroStock: true }
+            { rowIndex: 2, batchId: 'BID-A8F1C3E2', itemCode: 'DMDON001151', itemDesc: '(DON) CARBAMAZEPINE 200MG TABLET', brandName: 'Tegretol', uom: 'Tablet', qty: 3950, expDate: `Feb-${nxtShort}`, expYear: mNxtYr, expStatus: 'NEAR_2027', acquisitionPrice: 12.50, dateOut: '2026-10-14', isDonation: true, isZeroStock: false },
+            { rowIndex: 3, batchId: 'BID-9D4E2B1A', itemCode: 'DMR000422', itemDesc: 'ESCITALOPRAM 10 MG TABLET', brandName: 'Lexapro', uom: 'Tablet', qty: 600, expDate: `Mar-${curShort}`, expYear: mCurYr, expStatus: 'CRITICAL_2026', acquisitionPrice: 28.00, dateOut: '2026-10-12', isDonation: false, isZeroStock: false },
+            { rowIndex: 4, batchId: 'BID-5C7A901F', itemCode: 'DMR000451', itemDesc: 'FLUCONAZOLE 200MG CAPSULE', brandName: 'Diflucan', uom: 'Capsule', qty: 200, expDate: `Jun-${safe1Short}`, expYear: mCurYr + 2, expStatus: 'SAFE', acquisitionPrice: 125.00, dateOut: '', isDonation: false, isZeroStock: false },
+            { rowIndex: 5, batchId: 'BID-3E12D84C', itemCode: 'DMR000451', itemDesc: 'FLUCONAZOLE 200MG CAPSULE', brandName: 'Flucan', uom: 'Capsule', qty: 2000, expDate: `Apr-${safe2Short}`, expYear: mCurYr + 3, expStatus: 'SAFE', acquisitionPrice: 45.00, dateOut: '2026-10-10', isDonation: false, isZeroStock: false },
+            { rowIndex: 6, batchId: 'BID-7B6194AA', itemCode: 'DMR001125', itemDesc: 'ZOLEDRONIC ACID 4MG/5ML VIAL', brandName: 'Zometa', uom: 'Vial', qty: 0, expDate: `Oct-${nxtShort}`, expYear: mNxtYr, expStatus: 'NEAR_2027', acquisitionPrice: 3500.00, dateOut: '2026-10-08', isDonation: false, isZeroStock: true }
           ],
           catalog: DEFAULT_MOCK_DCI_CATALOG
         });
@@ -463,13 +494,30 @@
       return;
     }
 
+    if (typeof response.currentYear === 'number' && isFinite(response.currentYear)) {
+      state.currentYear = response.currentYear;
+      state.nextYear = (typeof response.nextYear === 'number' && isFinite(response.nextYear))
+        ? response.nextYear
+        : response.currentYear + 1;
+    }
+    syncExpiryYearLabelsToUi();
+
     if (response.sheetName) {
       state.sheetName = response.sheetName;
     }
     if (response.siblingAppUrls && typeof response.siblingAppUrls === 'object') {
       state.siblingAppUrls = response.siblingAppUrls;
     }
-    if (response.divisionProfile && response.divisionProfile.divisionKey) {
+
+    const activeOverrideKey = state.urlDivisionOverride && FRONTEND_DIVISION_PROFILES[state.urlDivisionOverride]
+      ? state.urlDivisionOverride
+      : '';
+    if (activeOverrideKey) {
+      const overrideProf = (response.divisionProfile && response.divisionProfile.divisionKey === activeOverrideKey)
+        ? response.divisionProfile
+        : FRONTEND_DIVISION_PROFILES[activeOverrideKey];
+      applyDivisionProfileToUi(overrideProf, state.sheetName);
+    } else if (response.divisionProfile && response.divisionProfile.divisionKey) {
       applyDivisionProfileToUi(response.divisionProfile, state.sheetName);
     } else {
       applyDivisionProfileToUi(state.divisionProfile || FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
@@ -1591,11 +1639,13 @@
           }
         });
 
+        const curYr = state.currentYear || DEFAULT_CURRENT_YEAR;
         const yrMatch = exp.match(/\d{2,4}/);
-        const parsedYr = yrMatch ? (yrMatch[0].length === 2 ? 2000 + parseInt(yrMatch[0], 10) : parseInt(yrMatch[0], 10)) : 2028;
+        const parsedYr = yrMatch ? (yrMatch[0].length === 2 ? 2000 + parseInt(yrMatch[0], 10) : parseInt(yrMatch[0], 10)) : (curYr + 2);
         let expStatus = 'SAFE';
-        if (parsedYr === 2026) expStatus = 'CRITICAL_2026';
-        else if (parsedYr === 2027) expStatus = 'NEAR_2027';
+        if (parsedYr < curYr) expStatus = 'EXPIRED';
+        else if (parsedYr === curYr) expStatus = 'CRITICAL_2026';
+        else if (parsedYr === curYr + 1) expStatus = 'NEAR_2027';
 
         const newItem = {
           rowIndex: state.items.length + 2,
@@ -1903,12 +1953,14 @@
       return mShort[1].charAt(0).toUpperCase() + mShort[1].slice(1).toLowerCase() + '-' + mShort[2];
     }
 
+    const curCoerceYr = state.currentYear || DEFAULT_CURRENT_YEAR;
+
     const mLong = s.match(/^[A-Za-z]{3}\s+([A-Za-z]{3})\s+(\d{1,2})\s+(\d{4})/);
     if (mLong) {
       const mon = mLong[1].charAt(0).toUpperCase() + mLong[1].slice(1).toLowerCase();
       const day = parseInt(mLong[2], 10);
       const yr = parseInt(mLong[3], 10);
-      if (yr === 2026 && day >= 26) {
+      if (yr >= 2026 && yr <= curCoerceYr && day >= 26) {
         return `${mon}-${day}`;
       }
       return `${mon}-${String(yr).slice(-2)}`;
@@ -1920,7 +1972,7 @@
       const mon = months[d.getMonth()];
       const yr = d.getFullYear();
       const day = d.getDate();
-      if (yr === 2026 && day >= 26) {
+      if (yr >= 2026 && yr <= curCoerceYr && day >= 26) {
         return `${mon}-${day}`;
       }
       return `${mon}-${String(yr).slice(-2)}`;
@@ -3346,8 +3398,47 @@
     transactionDate: '',
     parsedRecords: [],
     previewItems: [],
-    previewRenderLimit: 150
+    previewRenderLimit: 150,
+    destFilter: 'ALL',
+    whseStorageUnits: 0,
+    whseWardsUnits: 0
   };
+
+  function showInjectionValidationError(msg) {
+    const errBox = document.getElementById('injection-validation-error');
+    const errDetail = document.getElementById('injection-validation-error-detail');
+    if (errDetail) errDetail.innerHTML = msg;
+    if (errBox) errBox.style.display = 'block';
+    const configBar = document.getElementById('injection-config-bar');
+    if (configBar) configBar.style.display = 'none';
+    const previewCard = document.getElementById('injection-preview-card');
+    if (previewCard) previewCard.style.display = 'none';
+  }
+
+  function clearInjectionValidationError() {
+    const errBox = document.getElementById('injection-validation-error');
+    if (errBox) errBox.style.display = 'none';
+  }
+
+  function extractReportDateFromFilename(fileName) {
+    const fn = String(fileName || '');
+    // 1. Standard YYYY-MM-DD
+    const mIso = fn.match(/(20\d{2})[-_](\d{2})[-_](\d{2})/);
+    if (mIso) {
+      return { dateStr: `${mIso[1]}-${mIso[2]}-${mIso[3]}`, correctedTypo: false };
+    }
+    // 2. Standard MMDDYYYY (e.g. 12022026 -> 2026-12-02)
+    const mUs8 = fn.match(/(?:^|[^0-9])(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(20\d{2})(?:[^0-9]|$)/);
+    if (mUs8) {
+      return { dateStr: `${mUs8[3]}-${mUs8[1]}-${mUs8[2]}`, correctedTypo: false };
+    }
+    // 3. Typo-tolerant 9-digit MMDD20206 -> 2026-MM-DD
+    const mTypo9 = fn.match(/(?:^|[^0-9])(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])20(20\d)(?:[^0-9]|$)/);
+    if (mTypo9) {
+      return { dateStr: `20${mTypo9[3].slice(-2)}-${mTypo9[1]}-${mTypo9[2]}`, correctedTypo: true };
+    }
+    return null;
+  }
 
   function initFileInjection() {
     const txInput = document.getElementById('injection-tx-date');
@@ -3356,31 +3447,6 @@
       txInput.value = today;
       injectionState.transactionDate = today;
     }
-
-    const dropzone = document.getElementById('injection-dropzone');
-    if (!dropzone) return;
-
-    ['dragenter', 'dragover'].forEach(name => {
-      dropzone.addEventListener(name, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropzone.classList.add('dragover');
-      });
-    });
-
-    ['dragleave', 'drop'].forEach(name => {
-      dropzone.addEventListener(name, (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        dropzone.classList.remove('dragover');
-      });
-    });
-
-    dropzone.addEventListener('drop', (e) => {
-      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        handleInjectionFiles(Array.from(e.dataTransfer.files));
-      }
-    });
   }
 
   function handleInjectionFileSelected(event) {
@@ -3391,11 +3457,12 @@
 
   function handleInjectionFiles(fileList) {
     if (!fileList || fileList.length === 0) return;
+    clearInjectionValidationError();
     const dropLabel = document.getElementById('injection-dropzone-label');
     if (dropLabel) {
       dropLabel.textContent = fileList.length === 1
-        ? `Processing ${fileList[0].name}...`
-        : `Processing ${fileList.length} files (${fileList.map(f => f.name).join(', ')})...`;
+        ? `Validating & reading ${fileList[0].name}...`
+        : `Validating & reading ${fileList.length} files (${fileList.map(f => f.name).join(', ')})...`;
     }
 
     // Helper to read single file (CSV or XLSX)
@@ -3479,7 +3546,7 @@
     for (let i = 0; i < Math.min(lines.length, 10); i++) {
       const r = parseCsvRow(lines[i]);
       const upper = r.map(c => c.toUpperCase());
-      if (upper.some(c => c.includes('ITEM CODE') || c.includes('CODE') || c.includes('DESCRIPTION'))) {
+      if (upper.some(c => c.includes('ITEM CODE') || c === 'ITEMCODE' || c === 'CODE' || c.includes('DESCRIPTION'))) {
         headerRow = upper;
         headerIdx = i;
         break;
@@ -3488,23 +3555,75 @@
 
     if (!headerRow) return null;
 
-    const codeCol = headerRow.findIndex(h => h.includes('ITEM CODE') || h === 'CODE');
-    const descCol = headerRow.findIndex(h => h.includes('DESCRIPTION') || h.includes('MEDICINE'));
+    const codeCol = headerRow.findIndex(h => h === 'ITEM CODE' || h === 'ITEMCODE' || h === 'DCI CODE' || h === 'CODE' || h.includes('ITEM CODE'));
+    const descCol = headerRow.findIndex(h => h.includes('DESCRIPTION') || h.includes('MEDICINE') || h.includes('GENERIC'));
+
+    if (codeCol === -1) {
+      return {
+        error: `File <strong>${escapeHtml(fileName)}</strong> is missing an <strong>Item Code</strong> column (e.g. Col A1 = <code>Item Code</code>).`
+      };
+    }
+
+    const fnameUpper = (fileName || '').toUpperCase();
+    const hasRendered = headerRow.some(h => h.includes('RENDERED') || h.includes('QTYRENDERED'));
+    const hasTotalConsumption = headerRow.findIndex(h => h === 'TOTALCONSUMPTION' || h === 'TOTAL CONSUMPTION');
+    const hasTotalQty = headerRow.findIndex(h => h === 'TOTAL QUANTITY' || h.includes('TOTAL QTY'));
+    const hasTotalIssuance = headerRow.findIndex(h => h.includes('TOTAL ISSUANCE'));
+
+    const isMetadataHeader = (h) => {
+      if (!h) return true;
+      return h === 'NO' || h === 'NO.' || h === '#' ||
+        h.includes('ITEM CODE') || h.includes('DCI CODE') || h === 'CODE' ||
+        h.includes('DESCRIPTION') || h.includes('MEDICINE') || h.includes('GENERIC') ||
+        h.includes('BRAND') || h === 'UOM' || h === 'UNIT' || h.includes('UNIT OF MEASURE') ||
+        h.includes('PRICE') || h.includes('COST') || h.includes('AMOUNT') ||
+        h.includes('BALANCE') || h.includes('BEGINNING') || h.includes('ENDING') ||
+        h.includes('EXPIRY') || h.includes('EXP DATE') || h.includes('EXPIRATION') || h.includes('BATCH') || h.includes('LOT') ||
+        h === 'TOTAL' || h === 'GRAND TOTAL' || h.includes('TOTAL ISSUANCE') ||
+        h.includes('TOTAL QTY') || h.includes('TOTAL QUANTITY');
+    };
+
+    const deptColumns = [];
+    for (let c = 0; c < headerRow.length; c++) {
+      if (c === codeCol || c === descCol) continue;
+      const h = headerRow[c];
+      if (!isMetadataHeader(h)) {
+        deptColumns.push({ idx: c, name: h });
+      }
+    }
+
+    const isWhseFilename = fnameUpper.includes('WHSE') || fnameUpper.includes('WAREHOUSE') || fnameUpper.includes('SOTCK_ISSUANCE');
+    const isStorageFilename = fnameUpper.includes('STORAGE') || fnameUpper.includes('STOCL_ISSUANCE_STORAGE');
+    const isItemConsumptionReport = fnameUpper.includes('ITEM_CONSUMPTION') || fnameUpper.includes('ITEM CONSUMPTION') || hasTotalConsumption !== -1;
+    const isWideMatrix = !isItemConsumptionReport && (((isWhseFilename || isStorageFilename) && deptColumns.length >= 2) ||
+      (deptColumns.length >= 5 && !hasRendered && hasTotalQty === -1));
 
     let deductCol = -1;
     let fileType = 'HIS_CLEANED';
     let typeLabel = 'Generic HIS Cleaned';
 
-    const fnameUpper = (fileName || '').toUpperCase();
-    const hasRendered = headerRow.some(h => h.includes('RENDERED'));
-    const hasTotalQty = headerRow.findIndex(h => h === 'TOTAL QUANTITY' || h.includes('TOTAL QTY'));
-    const hasTotalIssuance = headerRow.findIndex(h => h.includes('TOTAL ISSUANCE'));
-
-    if (hasRendered || fnameUpper.includes('CONSUMPTION') || hasTotalQty !== -1) {
+    if (isWideMatrix) {
+      if (isStorageFilename && !isWhseFilename) {
+        fileType = 'STORAGE_ISSUANCE';
+        typeLabel = 'Storage Stock Transfer';
+      } else {
+        fileType = 'WAREHOUSE_ISSUANCE';
+        typeLabel = 'Warehouse Stock Transfer';
+      }
+    } else if (isItemConsumptionReport) {
+      if (fnameUpper.includes('DISP')) {
+        fileType = 'DISPENSING_ISSUANCE';
+        typeLabel = 'Dispensing Consumption (DISP)';
+      } else {
+        fileType = 'CONSUMPTION';
+        typeLabel = 'Consignment Consumption (CONS)';
+      }
+      deductCol = hasTotalConsumption !== -1 ? hasTotalConsumption : (hasTotalQty !== -1 ? hasTotalQty : headerRow.findIndex(h => h.includes('TOTAL')));
+    } else if (hasRendered || fnameUpper.includes('CONSUMPTION') || hasTotalQty !== -1) {
       fileType = 'CONSUMPTION';
       typeLabel = 'Patient Consumption';
       deductCol = hasTotalQty !== -1 ? hasTotalQty : headerRow.findIndex(h => h.includes('TOTAL'));
-    } else if (fnameUpper.includes('WAREHOUSE') || fnameUpper.includes('WHSE')) {
+    } else if (isWhseFilename) {
       fileType = 'WAREHOUSE_ISSUANCE';
       typeLabel = 'Warehouse Issuance';
       deductCol = hasTotalIssuance !== -1 ? hasTotalIssuance : headerRow.length - 1;
@@ -3521,7 +3640,7 @@
       typeLabel = 'Generic Cleaned File';
     }
 
-    if (deductCol === -1) {
+    if (!isWideMatrix && deductCol === -1) {
       deductCol = headerRow.length - 1;
     }
 
@@ -3529,18 +3648,59 @@
     for (let i = headerIdx + 1; i < lines.length; i++) {
       const row = parseCsvRow(lines[i]);
       const code = (row[codeCol] || '').trim();
-      if (!code || code.toUpperCase() === 'ITEM CODE') continue;
+      const codeUpper = code.toUpperCase();
+      if (!code || codeUpper === 'ITEM CODE' || codeUpper === 'TOTAL' || codeUpper === 'GRAND TOTAL') continue;
 
       const desc = descCol !== -1 ? (row[descCol] || '').trim() : '';
-      const rawDeductVal = row[deductCol] || '0';
-      const cleanDeductVal = parseFloat(String(rawDeductVal).replace(/[^0-9.-]/g, '')) || 0;
 
-      if (cleanDeductVal > 0) {
-        records.push({
-          itemCode: code.toUpperCase(),
-          medicine: desc,
-          qty: cleanDeductVal
-        });
+      if (isWideMatrix) {
+        let rowSum = 0;
+        let storageQty = 0;
+        let dispensingQty = 0;
+        let wardsQty = 0;
+        const recipients = [];
+
+        for (let d = 0; d < deptColumns.length; d++) {
+          const dc = deptColumns[d];
+          const val = parseFloat(String(row[dc.idx] || '0').replace(/[^0-9.-]/g, '')) || 0;
+          if (val <= 0) continue;
+          rowSum += val;
+          recipients.push({ dept: dc.name, qty: val });
+          if (dc.name.includes('PHARMACY STORAGE') || dc.name === 'STORAGE') {
+            storageQty += val;
+          } else if (dc.name.includes('DISPENSING') || dc.name.includes('OPD PHARMACY') || dc.name.includes('ER PHARMACY')) {
+            dispensingQty += val;
+          } else {
+            wardsQty += val;
+          }
+        }
+
+        if (rowSum > 0) {
+          records.push({
+            itemCode: codeUpper,
+            medicine: desc,
+            qty: rowSum,
+            storageQty: storageQty,
+            dispensingQty: dispensingQty,
+            wardsQty: wardsQty,
+            recipients: recipients
+          });
+        }
+      } else {
+        const rawDeductVal = row[deductCol] || '0';
+        const cleanDeductVal = parseFloat(String(rawDeductVal).replace(/[^0-9.-]/g, '')) || 0;
+
+        if (cleanDeductVal > 0) {
+          records.push({
+            itemCode: codeUpper,
+            medicine: desc,
+            qty: cleanDeductVal,
+            storageQty: fileType === 'STORAGE_ISSUANCE' ? cleanDeductVal : 0,
+            dispensingQty: fileType === 'DISPENSING_ISSUANCE' ? cleanDeductVal : 0,
+            wardsQty: 0,
+            recipients: []
+          });
+        }
       }
     }
 
@@ -3548,6 +3708,7 @@
       fileName: fileName,
       fileType: fileType,
       typeLabel: typeLabel,
+      isWideMatrix: isWideMatrix,
       records: records
     };
   }
@@ -3569,11 +3730,33 @@
       return;
     }
 
-    const parsedFiles = fileResults.map(f => parseSingleInjectionFile(f.csvText, f.fileName)).filter(Boolean);
-
-    if (parsedFiles.length === 0) {
-      showToast('Could not find recognizable headers (Item Code, Description) in the uploaded file(s).', 'error');
+    const rawParsed = fileResults.map(f => parseSingleInjectionFile(f.csvText, f.fileName));
+    const parseErrors = rawParsed.filter(p => p && p.error).map(p => p.error);
+    if (parseErrors.length > 0) {
+      showInjectionValidationError(parseErrors.join('<br>'));
+      showToast('Uploaded file does not meet requirements.', 'error');
       return;
+    }
+
+    const parsedFiles = rawParsed.filter(p => p && !p.error);
+    if (parsedFiles.length === 0) {
+      showInjectionValidationError('Could not find recognizable headers (<code>Item Code</code>, <code>Description</code>, or Ward/Department columns) in the selected file.');
+      showToast('Could not find recognizable headers in the uploaded file(s).', 'error');
+      return;
+    }
+
+    // Auto-extract report date from filename (e.g. STOCK_ISSUANCES_WHSE_12022026.csv -> 2026-12-02)
+    for (let i = 0; i < parsedFiles.length; i++) {
+      const dateInfo = extractReportDateFromFilename(parsedFiles[i].fileName);
+      if (dateInfo && dateInfo.dateStr) {
+        const txInput = document.getElementById('injection-tx-date');
+        if (txInput) txInput.value = dateInfo.dateStr;
+        injectionState.transactionDate = dateInfo.dateStr;
+        if (dateInfo.correctedTypo) {
+          showToast(`Auto-corrected report date from filename to ${dateInfo.dateStr}. Please verify Transaction Date.`, 'info');
+        }
+        break;
+      }
     }
 
     // Aggregate by medicine (itemCode primary, normalized description secondary)
@@ -3593,12 +3776,21 @@
             consumptionQty: 0,
             storageQty: 0,
             dispensingQty: 0,
+            wardsQty: 0,
+            recipientsMap: {},
             totalDeductQty: 0,
             sources: []
           };
         }
 
-        if (pf.fileType === 'CONSUMPTION') {
+        if (pf.isWideMatrix) {
+          aggregateMap[key].storageQty += (r.storageQty || 0);
+          aggregateMap[key].dispensingQty += (r.dispensingQty || 0);
+          aggregateMap[key].wardsQty += (r.wardsQty || 0);
+          (r.recipients || []).forEach(rc => {
+            aggregateMap[key].recipientsMap[rc.dept] = (aggregateMap[key].recipientsMap[rc.dept] || 0) + rc.qty;
+          });
+        } else if (pf.fileType === 'CONSUMPTION') {
           aggregateMap[key].consumptionQty += r.qty;
         } else if (pf.fileType === 'STORAGE_ISSUANCE') {
           aggregateMap[key].storageQty += r.qty;
@@ -3621,9 +3813,23 @@
       });
     });
 
-    const aggregatedRecords = Object.values(aggregateMap).filter(a => a.totalDeductQty > 0);
+    const aggregatedRecords = Object.values(aggregateMap)
+      .filter(a => a.totalDeductQty > 0)
+      .map(a => {
+        const recipients = Object.keys(a.recipientsMap)
+          .map(dept => ({ dept, qty: a.recipientsMap[dept] }))
+          .sort((x, y) => y.qty - x.qty);
+        const topRecipients = recipients.slice(0, 3).map(rc => `${rc.dept} (${rc.qty.toLocaleString()})`);
+        if (recipients.length > 3) topRecipients.push(`+${recipients.length - 3} more`);
+        return {
+          ...a,
+          recipients,
+          recipientSummary: topRecipients.join(', ')
+        };
+      });
 
     if (aggregatedRecords.length === 0) {
+      showInjectionValidationError('No positive issuance or deduction quantities (&gt; 0) were found in the selected file(s).');
       showToast('No positive deduction quantities found across the selected file(s).', 'warning');
       return;
     }
@@ -3635,6 +3841,7 @@
 
     injectionState.sourceFileName = fileNamesList.join(', ');
     injectionState.fileType = parsedFiles.length > 1 ? 'MULTI_FILE_COMBINED' : parsedFiles[0].fileType;
+    injectionState.destFilter = 'ALL';
     injectionState.parsedRecords = aggregatedRecords.map(a => ({
       itemCode: a.itemCode,
       medicine: a.medicine,
@@ -3642,6 +3849,8 @@
       consumptionQty: a.consumptionQty,
       storageQty: a.storageQty,
       dispensingQty: a.dispensingQty,
+      wardsQty: a.wardsQty,
+      recipientSummary: a.recipientSummary,
       sources: a.sources,
       fileType: parsedFiles.length > 1 ? 'COMBINED' : parsedFiles[0].fileType
     }));
@@ -3670,6 +3879,8 @@
     const sheetItems = state.items || [];
     const previewList = [];
     let totalDeductUnits = 0;
+    let whseStorageUnits = 0;
+    let whseWardsUnits = 0;
     let matchedCount = 0;
     let batchesImpactedCount = 0;
 
@@ -3678,30 +3889,54 @@
       ...it,
       simQty: it.qty,
       normDesc: cleanGenericDescText(it.itemDesc),
+      procCat: getProcurementCategory(it.itemCode, it.itemDesc),
       numCode: extractNumPart(it.itemCode)
     }));
+
+    // 0-Stock Sheet Pre-Check Advisory
+    const totalSheetUnitsNow = simulatedInventory.reduce((acc, it) => acc + (it.simQty || 0), 0);
+    const zeroSheetBanner = document.getElementById('injection-zero-sheet-warning');
+    const zeroSheetDetail = document.getElementById('injection-zero-sheet-detail');
+    if (zeroSheetBanner && zeroSheetDetail) {
+      if (totalSheetUnitsNow <= 0) {
+        zeroSheetDetail.innerHTML = '<strong>0-Stock Sheet Notice:</strong> Your active sheet currently has <strong>0 units</strong> in stock. All items below will preview as <em>Out of Stock</em> until batch quantities are encoded or imported.';
+        zeroSheetBanner.style.display = 'block';
+      } else {
+        zeroSheetBanner.style.display = 'none';
+      }
+    }
 
     aggregatedRecords.forEach(rec => {
       const rawCode = rec.itemCode;
       const rawDesc = rec.medicine;
       const normDesc = rec.normDesc || cleanGenericDescText(rawDesc);
+      const recProcCat = getProcurementCategory(rawCode, rawDesc);
       const numCode = extractNumPart(rawCode);
       const neededQty = rec.totalDeductQty || rec.quantityToDeduct || 0;
 
       totalDeductUnits += neededQty;
+      whseStorageUnits += (rec.storageQty || 0);
+      whseWardsUnits += (rec.wardsQty || 0);
 
-      // 3-tier matching
+      // 4-tier procurement-safe matching
       let matchingBatches = simulatedInventory.filter(b => b.itemCode === rawCode);
       if (matchingBatches.length === 0 && numCode) {
         matchingBatches = simulatedInventory.filter(b => {
           if (b.numCode !== numCode) return false;
-          // Guard against numeric collision across distinct medicines (e.g. Tamoxifen 000010 vs D5NSS 000010)
+          if (recProcCat !== 'OTHERS' && b.procCat !== recProcCat) return false;
           if (!normDesc || !b.normDesc) return true;
           return b.normDesc === normDesc || b.normDesc.includes(normDesc) || normDesc.includes(b.normDesc);
         });
       }
-      if (matchingBatches.length === 0 && normDesc) {
-        matchingBatches = simulatedInventory.filter(b => b.normDesc === normDesc || b.normDesc.includes(normDesc) || normDesc.includes(b.normDesc));
+      if (matchingBatches.length === 0 && normDesc && recProcCat !== 'OTHERS') {
+        matchingBatches = simulatedInventory.filter(b => b.procCat === recProcCat && b.normDesc === normDesc);
+      }
+      if (matchingBatches.length === 0 && normDesc && recProcCat === 'OTHERS') {
+        const descCandidates = simulatedInventory.filter(b => b.normDesc === normDesc);
+        const distinctCats = new Set(descCandidates.map(b => b.procCat));
+        if (distinctCats.size <= 1) {
+          matchingBatches = descCandidates;
+        }
       }
 
       if (matchingBatches.length === 0) {
@@ -3711,6 +3946,9 @@
           consumptionQty: rec.consumptionQty || 0,
           storageQty: rec.storageQty || 0,
           dispensingQty: rec.dispensingQty || 0,
+          wardsQty: rec.wardsQty || 0,
+          recipients: rec.recipients || [],
+          recipientSummary: rec.recipientSummary || '',
           totalDeductQty: neededQty,
           sheetTotalStock: 0,
           planChips: [],
@@ -3775,6 +4013,9 @@
         consumptionQty: rec.consumptionQty || 0,
         storageQty: rec.storageQty || 0,
         dispensingQty: rec.dispensingQty || 0,
+        wardsQty: rec.wardsQty || 0,
+        recipients: rec.recipients || [],
+        recipientSummary: rec.recipientSummary || '',
         totalDeductQty: neededQty,
         sheetTotalStock: totalSheetStockBefore,
         shortageAmount: isShortage ? needed : 0,
@@ -3785,6 +4026,8 @@
 
     injectionState.previewItems = previewList;
     injectionState.totalDeductUnits = totalDeductUnits;
+    injectionState.whseStorageUnits = whseStorageUnits;
+    injectionState.whseWardsUnits = whseWardsUnits;
     injectionState.matchedCount = matchedCount;
     injectionState.batchesImpactedCount = batchesImpactedCount;
     injectionState.totalUniqueItems = aggregatedRecords.length;
@@ -3864,6 +4107,20 @@
     const deductEl = document.getElementById('stat-inj-deduct-units');
     if (deductEl) deductEl.textContent = `-${totalDeductUnits.toLocaleString()}`;
 
+    const whseStorageWrap = document.getElementById('stat-inj-whse-storage-wrap');
+    const whseStorageEl = document.getElementById('stat-inj-whse-storage');
+    if (whseStorageWrap && whseStorageEl) {
+      whseStorageWrap.style.display = whseStorageUnits > 0 ? 'block' : 'none';
+      whseStorageEl.textContent = whseStorageUnits.toLocaleString();
+    }
+
+    const whseWardsWrap = document.getElementById('stat-inj-whse-wards-wrap');
+    const whseWardsEl = document.getElementById('stat-inj-whse-wards');
+    if (whseWardsWrap && whseWardsEl) {
+      whseWardsWrap.style.display = whseWardsUnits > 0 ? 'block' : 'none';
+      whseWardsEl.textContent = whseWardsUnits.toLocaleString();
+    }
+
     const batchesEl = document.getElementById('stat-inj-batches-impacted');
     if (batchesEl) batchesEl.textContent = batchesImpactedCount.toLocaleString();
 
@@ -3888,11 +4145,17 @@
 
     tbody.innerHTML = '';
     const query = (document.getElementById('injection-preview-search')?.value || '').toLowerCase().trim();
+    const destFilter = injectionState.destFilter || 'ALL';
 
     const filtered = (items || []).filter(item => {
+      if (destFilter === 'STORAGE' && !(item.storageQty > 0)) return false;
+      if (destFilter === 'WARDS' && !(item.wardsQty > 0)) return false;
+      if (destFilter === 'ISSUES' && item.status === 'READY') return false;
       if (!query) return true;
+      const recMatch = (item.recipients || []).some(r => (r.dept || '').toLowerCase().includes(query));
       return (item.itemCode || '').toLowerCase().includes(query) ||
-        (item.medicine || '').toLowerCase().includes(query);
+        (item.medicine || '').toLowerCase().includes(query) ||
+        recMatch;
     });
 
     const limit = injectionState.previewRenderLimit || 150;
@@ -3912,16 +4175,29 @@
     toRender.forEach(item => {
       const tr = document.createElement('tr');
 
-      // Build source breakdown badges
+      // Build source / destination breakdown badges
       const srcBadges = [];
-      if (item.consumptionQty > 0) {
-        srcBadges.push(`<span class="source-badge source-badge-cons">Cons: ${item.consumptionQty.toLocaleString()}</span>`);
-      }
-      if (item.storageQty > 0) {
-        srcBadges.push(`<span class="source-badge source-badge-storage">Storage: ${item.storageQty.toLocaleString()}</span>`);
-      }
-      if (item.dispensingQty > 0) {
-        srcBadges.push(`<span class="source-badge source-badge-disp">Disp: ${item.dispensingQty.toLocaleString()}</span>`);
+      if (item.recipients && item.recipients.length > 0) {
+        item.recipients.slice(0, 3).forEach(rc => {
+          const isPharmStorage = rc.dept.includes('PHARMACY STORAGE') || rc.dept === 'STORAGE';
+          const badgeCls = isPharmStorage ? 'source-badge-storage' : 'source-badge-ward';
+          const icon = isPharmStorage ? '🏥 ' : '🛏️ ';
+          srcBadges.push(`<span class="source-badge ${badgeCls}">${icon}${escapeHtml(rc.dept)}: ${rc.qty.toLocaleString()}</span>`);
+        });
+        if (item.recipients.length > 3) {
+          const restTitle = item.recipients.slice(3).map(rc => `${rc.dept}: ${rc.qty.toLocaleString()}`).join(' | ');
+          srcBadges.push(`<span class="source-badge source-badge-more" title="${escapeHtml(restTitle)}">+${item.recipients.length - 3} more</span>`);
+        }
+      } else {
+        if (item.consumptionQty > 0) {
+          srcBadges.push(`<span class="source-badge source-badge-cons">Cons: ${item.consumptionQty.toLocaleString()}</span>`);
+        }
+        if (item.storageQty > 0) {
+          srcBadges.push(`<span class="source-badge source-badge-storage">Storage: ${item.storageQty.toLocaleString()}</span>`);
+        }
+        if (item.dispensingQty > 0) {
+          srcBadges.push(`<span class="source-badge source-badge-disp">Disp: ${item.dispensingQty.toLocaleString()}</span>`);
+        }
       }
       const sourceBreakdownHtml = srcBadges.length > 0
         ? `<div class="source-breakdown-cell">${srcBadges.join('')}</div>`
@@ -3974,6 +4250,18 @@
     });
   }
 
+  function setInjectionDestFilter(dest, evt) {
+    injectionState.destFilter = dest || 'ALL';
+    const bar = document.getElementById('inj-dest-filter-pills');
+    if (bar) {
+      bar.querySelectorAll('.source-pill').forEach(btn => {
+        if (btn.getAttribute('data-dest') === injectionState.destFilter) btn.classList.add('active');
+        else btn.classList.remove('active');
+      });
+    }
+    renderInjectionPreviewTable(injectionState.previewItems || []);
+  }
+
   function filterInjectionPreviewTable() {
     renderInjectionPreviewTable(injectionState.previewItems || []);
   }
@@ -3983,14 +4271,25 @@
     injectionState.fileType = '';
     injectionState.parsedRecords = [];
     injectionState.previewItems = [];
+    injectionState.destFilter = 'ALL';
+    injectionState.whseStorageUnits = 0;
+    injectionState.whseWardsUnits = 0;
     injectionState.duplicateDetected = false;
     injectionState.duplicateFiles = [];
     injectionState.duplicateTimestamp = '';
 
+    clearInjectionValidationError();
+    const zeroBanner = document.getElementById('injection-zero-sheet-warning');
+    if (zeroBanner) zeroBanner.style.display = 'none';
+    const whseStorageWrap = document.getElementById('stat-inj-whse-storage-wrap');
+    if (whseStorageWrap) whseStorageWrap.style.display = 'none';
+    const whseWardsWrap = document.getElementById('stat-inj-whse-wards-wrap');
+    if (whseWardsWrap) whseWardsWrap.style.display = 'none';
+
     const dropLabel = document.getElementById('injection-dropzone-label');
     if (dropLabel) {
       dropLabel.textContent = (state.divisionProfile && state.divisionProfile.dropzoneHeadline)
-        || 'Drag & drop your cleaned HIS files here, or click to browse';
+        || 'Upload Daily Warehouse Stock Issuance / Transfer Report';
     }
 
     const fileInput = document.getElementById('injection-file-input');
@@ -4795,17 +5094,31 @@
   // MULTI-DIVISION EDITION ENGINE (1. WAREHOUSE | 2. STORAGE | 3. DISPENSING)
   // ============================================================================
   function initDivisionProfileFromUrl() {
+    const htmlRoot = document.documentElement;
+    const srvUrlDiv = String(htmlRoot.getAttribute('data-url-division') || '').trim().toUpperCase();
+    const srvInitDiv = String(htmlRoot.getAttribute('data-server-division') || '').trim().toUpperCase();
+
     try {
       const params = new URLSearchParams(window.location.search || '');
-      const rawDiv = (params.get('app') || params.get('division') || '').trim().toUpperCase();
-      if (rawDiv && FRONTEND_DIVISION_PROFILES[rawDiv]) {
-        state.urlDivisionOverride = rawDiv;
-        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[rawDiv], state.sheetName);
+      const queryDiv = (params.get('app') || params.get('division') || '').trim().toUpperCase();
+      const resolvedOverride = FRONTEND_DIVISION_PROFILES[srvUrlDiv]
+        ? srvUrlDiv
+        : (FRONTEND_DIVISION_PROFILES[queryDiv] ? queryDiv : '');
+
+      if (resolvedOverride) {
+        state.urlDivisionOverride = resolvedOverride;
+        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[resolvedOverride], state.sheetName);
+      } else if (FRONTEND_DIVISION_PROFILES[srvInitDiv]) {
+        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[srvInitDiv], state.sheetName);
       } else {
         applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
       }
     } catch (e) {
-      applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
+      if (FRONTEND_DIVISION_PROFILES[srvInitDiv]) {
+        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[srvInitDiv], state.sheetName);
+      } else {
+        applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES.WAREHOUSE, state.sheetName);
+      }
     }
 
     if (typeof google !== 'undefined' && google.script && google.script.url && typeof google.script.url.getLocation === 'function') {
@@ -4813,9 +5126,12 @@
         google.script.url.getLocation((loc) => {
           if (loc && loc.parameter) {
             const pDiv = String(loc.parameter.app || loc.parameter.division || '').trim().toUpperCase();
-            if (pDiv && FRONTEND_DIVISION_PROFILES[pDiv] && pDiv !== state.divisionKey) {
+            if (pDiv && FRONTEND_DIVISION_PROFILES[pDiv]) {
               state.urlDivisionOverride = pDiv;
-              applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[pDiv], state.sheetName);
+              if (pDiv !== state.divisionKey) {
+                applyDivisionProfileToUi(FRONTEND_DIVISION_PROFILES[pDiv], state.sheetName);
+                renderInventoryTable();
+              }
             }
           }
         });
