@@ -20,6 +20,11 @@ const CONFIG = {
     STORAGE: '',
     DISPENSING: ''
   },
+  // Optional: Paste target Google Spreadsheet IDs here for cross-app stock syncing
+  TARGET_SPREADSHEET_IDS: {
+    STORAGE: '1PJSlKBUd_iarps6IHYvNt1SpWXmvjIlV2OZ929kxbyM',
+    DISPENSING: '1bQinxgcsf6CE0liAXf2U08ZPE38vMXL-CmLdLhmn4G8'
+  },
   COLUMN_KEYS: {
     CODE: 'ITEM CODE',
     DESC: 'ITEM DESCRIPTION',
@@ -3857,6 +3862,156 @@ function deleteInventoryBatchAdmin(password, payload) {
     return {
       success: true,
       message: `Deleted [${itemCode || batchId}] (Row ${targetRowIndex}) from ${sheet.getName()}.`
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * Push stock transfers (from Warehouse -> Storage, or Storage -> Dispensing via Pharmacy column)
+ * into the target Google Spreadsheet.
+ */
+function pushTransfersToTargetSheet(transfers, targetDivision) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const divKey = String(targetDivision || '').trim().toUpperCase();
+    if (!divKey || (divKey !== 'STORAGE' && divKey !== 'DISPENSING')) {
+      return { success: false, error: 'Invalid target division: ' + targetDivision };
+    }
+    if (!Array.isArray(transfers) || transfers.length === 0) {
+      return { success: false, error: 'No transfer items to push.' };
+    }
+
+    const props = PropertiesService.getScriptProperties();
+    const targetId = (CONFIG.TARGET_SPREADSHEET_IDS && CONFIG.TARGET_SPREADSHEET_IDS[divKey])
+      || props.getProperty('TARGET_SHEET_ID_' + divKey)
+      || '';
+    if (!targetId) {
+      return {
+        success: false,
+        error: `Target Spreadsheet ID for ${divKey} is not configured. Set CONFIG.TARGET_SPREADSHEET_IDS.${divKey} in Code.gs.`
+      };
+    }
+
+    const targetSs = SpreadsheetApp.openById(targetId);
+    let targetSheet = null;
+    for (let i = 0; i < CONFIG.STORAGE_SHEET_ALIASES.length; i++) {
+      const candidate = targetSs.getSheetByName(CONFIG.STORAGE_SHEET_ALIASES[i]);
+      if (candidate) { targetSheet = candidate; break; }
+    }
+    if (!targetSheet) {
+      targetSheet = targetSs.getSheets()[0];
+    }
+    if (!targetSheet) {
+      return { success: false, error: `Could not find an inventory sheet in ${divKey} spreadsheet.` };
+    }
+
+    const lastCol = targetSheet.getLastColumn();
+    const lastRow = targetSheet.getLastRow();
+    if (lastCol < 2 || lastRow < 1) {
+      return { success: false, error: `Target sheet "${targetSheet.getName()}" has no header row.` };
+    }
+
+    const headers = targetSheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim().toUpperCase());
+    const findCol = (candidates) => {
+      for (let i = 0; i < candidates.length; i++) {
+        const idx = headers.indexOf(candidates[i]);
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    };
+
+    const colCode = findCol(['ITEM CODE', 'DCI CODE', 'CODE']);
+    const colDesc = findCol(['ITEM DESCRIPTION', 'GENERIC DESCRIPTION', 'DESCRIPTION', 'GENERIC NAME']);
+    const colBrand = findCol(['BRAND NAME', 'BRAND']);
+    const colUom = findCol(['UOM', 'UNIT']);
+    const colQty = findCol(['QTY STORAGE', 'QTY', 'QUANTITY', 'WAREHOUSE QTY', 'STORAGE QTY', 'DISPENSING QTY', 'STOCK']);
+    const colExp = findCol(['EXP DATE', 'EXPIRY DATE', 'EXPIRY']);
+    const colPrice = findCol(['ACQUISITION PRICE', 'ACQ. PRICE', 'PRICE', 'UNIT COST']);
+    const colSource = findCol(['SOURCE', 'FUND SOURCE']);
+    const colBatch = findCol(['BATCH ID', 'BATCH', 'LOT NO', 'LOT']);
+    const colDateOut = findCol(['DATE OUT']);
+
+    if (colCode === -1 || colQty === -1) {
+      return { success: false, error: `Target sheet "${targetSheet.getName()}" is missing ITEM CODE or QTY column.` };
+    }
+
+    const data = lastRow > 1 ? targetSheet.getRange(2, 1, lastRow - 1, lastCol).getValues() : [];
+    const normExp = (v) => {
+      if (!v) return '';
+      if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      return String(v).trim();
+    };
+
+    let updatedCount = 0;
+    let addedCount = 0;
+    let totalUnits = 0;
+    const rowsToAppend = [];
+
+    transfers.forEach(t => {
+      const qty = Number(t.qty) || 0;
+      if (qty <= 0) return;
+      const code = String(t.itemCode || '').trim().toUpperCase();
+      const brand = String(t.brand || '').trim().toUpperCase();
+      const exp = normExp(t.expiry).toUpperCase();
+
+      let matchIdx = -1;
+      for (let r = 0; r < data.length; r++) {
+        const rCode = String(data[r][colCode] || '').trim().toUpperCase();
+        if (rCode !== code) continue;
+        const rBrand = colBrand !== -1 ? String(data[r][colBrand] || '').trim().toUpperCase() : '';
+        const rExp = colExp !== -1 ? normExp(data[r][colExp]).toUpperCase() : '';
+        if (rBrand === brand && rExp === exp) {
+          matchIdx = r;
+          break;
+        }
+      }
+
+      if (matchIdx !== -1) {
+        const currentQty = Number(data[matchIdx][colQty]) || 0;
+        const newQty = currentQty + qty;
+        data[matchIdx][colQty] = newQty;
+        targetSheet.getRange(matchIdx + 2, colQty + 1).setValue(newQty);
+        if (colPrice !== -1 && t.price && !data[matchIdx][colPrice]) {
+          targetSheet.getRange(matchIdx + 2, colPrice + 1).setValue(t.price);
+        }
+        updatedCount++;
+      } else {
+        const newRow = new Array(lastCol).fill('');
+        if (colCode !== -1) newRow[colCode] = t.itemCode || '';
+        if (colDesc !== -1) newRow[colDesc] = t.itemDesc || '';
+        if (colBrand !== -1) newRow[colBrand] = t.brand || '';
+        if (colUom !== -1) newRow[colUom] = t.uom || '';
+        if (colQty !== -1) newRow[colQty] = qty;
+        if (colExp !== -1) {
+          const expStr = String(t.expiry || '').trim();
+          newRow[colExp] = /^[A-Za-z]{3}-\d{2}$/.test(expStr) ? "'" + expStr : expStr;
+        }
+        if (colPrice !== -1) newRow[colPrice] = t.price || '';
+        if (colSource !== -1) newRow[colSource] = t.source || 'Regular';
+        if (colBatch !== -1) newRow[colBatch] = t.batchNo || t.batchId || '';
+        if (colDateOut !== -1) newRow[colDateOut] = (divKey === 'STORAGE') ? '📦 From Warehouse' : '📦 From Storage';
+        rowsToAppend.push(newRow);
+        addedCount++;
+      }
+      totalUnits += qty;
+    });
+
+    if (rowsToAppend.length > 0) {
+      targetSheet.getRange(lastRow + 1, 1, rowsToAppend.length, lastCol).setValues(rowsToAppend);
+    }
+
+    return {
+      success: true,
+      targetDivision: divKey,
+      updatedCount,
+      addedCount,
+      totalUnits,
+      message: `Synced +${totalUnits} units to ${divKey} (${updatedCount} updated, ${addedCount} new batches).`
     };
   } catch (err) {
     return { success: false, error: err.message };

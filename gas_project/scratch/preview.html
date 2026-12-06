@@ -3676,11 +3676,23 @@
                 <div id="recent-injection-summary-text" style="font-size:12px; color:#1e293b; font-weight:600;">--</div>
               </div>
             </div>
-            <button type="button" id="btn-revert-last-injection" class="btn btn-outline btn-sm"
-              style="border-color:#fca5a5; color:#dc2626; background:#ffffff; font-weight:700;"
-              onclick="promptRevertLastFileInjection()">
-              ↩️ Undo / Revert Last Injection
-            </button>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-sync-to-storage" class="btn btn-primary btn-sm"
+                style="display:none; font-weight:700;"
+                onclick="syncLastInjectionToTarget('STORAGE')">
+                📤 Update Storage
+              </button>
+              <button type="button" id="btn-sync-to-dispensing" class="btn btn-primary btn-sm"
+                style="display:none; font-weight:700;"
+                onclick="syncLastInjectionToTarget('DISPENSING')">
+                💊 Update Dispensing
+              </button>
+              <button type="button" id="btn-revert-last-injection" class="btn btn-outline btn-sm"
+                style="border-color:#fca5a5; color:#dc2626; background:#ffffff; font-weight:700;"
+                onclick="promptRevertLastFileInjection()">
+                ↩️ Undo / Revert Last Injection
+              </button>
+            </div>
           </div>
 
           <!-- Configuration & File Status Bar (Shown after file loaded) -->
@@ -9732,6 +9744,101 @@
 
     bar.style.display = 'flex';
     summaryEl.innerHTML = `<strong>${escapeHtml(latest.sourceFile)}</strong> • Injected on <strong>${escapeHtml(latest.timestamp)}</strong> (Deducted <strong>-${latest.totalUnits.toLocaleString()} units</strong>)`;
+
+    const div = String((state && state.division) || 'WAREHOUSE').toUpperCase();
+    const btnStorage = document.getElementById('btn-sync-to-storage');
+    const btnDispensing = document.getElementById('btn-sync-to-dispensing');
+    if (btnStorage) {
+      btnStorage.style.display = (div === 'WAREHOUSE') ? 'inline-flex' : 'none';
+      btnStorage.disabled = false;
+      btnStorage.innerHTML = '📤 Update Storage';
+    }
+    if (btnDispensing) {
+      btnDispensing.style.display = (div === 'STORAGE') ? 'inline-flex' : 'none';
+      btnDispensing.disabled = false;
+      btnDispensing.innerHTML = '💊 Update Dispensing';
+    }
+  }
+
+  function syncLastInjectionToTarget(targetDivision) {
+    const latest = getLatestActiveFileInjectionSession();
+    if (!latest) {
+      showToast('No active File Injection session found to sync.', 'warning');
+      return;
+    }
+
+    const sessionKey = `${latest.timestamp}|${latest.sourceFile}|${targetDivision}`;
+    if (window._lastSyncedInjectionKey === sessionKey) {
+      showToast(`Already synced this injection to ${targetDivision}.`, 'info');
+      return;
+    }
+
+    const logs = (state.logs || []).filter(l => {
+      const rem = String(l.remarks || '');
+      if (!rem.includes('File Injection:') || rem.includes('[REVERTED')) return false;
+      if (latest.injId && rem.includes(latest.injId)) return true;
+      return String(l.timestamp || l.dateOut || '') === String(latest.timestamp || '') &&
+        rem.includes(latest.sourceFile || '');
+    });
+
+    const transfers = logs.map(l => {
+      const rem = String(l.remarks || '');
+      const bidMatch = rem.match(/\[BID:([^\]]+)\]/);
+      const logBid = l.batchId || l.batchNo || (bidMatch ? bidMatch[1] : '');
+      const lCode = String(l.itemCode || '').trim().toUpperCase();
+      const lExp = String(l.expiry || '').trim();
+      const matchedItem = (state.items || []).find(it =>
+        (logBid && (String(it.batchId || '') === logBid || String(it.batchNo || '') === logBid)) ||
+        (String(it.itemCode || '').trim().toUpperCase() === lCode && (!lExp || String(it.expDate || it.expiry || '').trim() === lExp))
+      ) || {};
+
+      return {
+        itemCode: l.itemCode || matchedItem.itemCode || '',
+        itemDesc: l.itemDesc || matchedItem.itemDesc || '',
+        brand: l.brand || l.brandName || matchedItem.brandName || matchedItem.brand || '',
+        uom: l.uom || matchedItem.uom || '',
+        qty: Math.abs(parseFloat(l.qtyOut) || 0),
+        expiry: l.expiry || l.expDate || matchedItem.expDate || matchedItem.expiry || '',
+        price: l.price || l.acquisitionPrice || matchedItem.acquisitionPrice || matchedItem.price || '',
+        source: l.source || matchedItem.source || 'Regular',
+        batchNo: logBid || matchedItem.batchId || matchedItem.batchNo || ''
+      };
+    }).filter(t => t.qty > 0 && t.itemCode);
+
+    if (transfers.length === 0) {
+      showToast(`No transferable items found in the last injection for ${targetDivision}.`, 'warning');
+      return;
+    }
+
+    const btnId = targetDivision === 'STORAGE' ? 'btn-sync-to-storage' : 'btn-sync-to-dispensing';
+    const btn = document.getElementById(btnId);
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Syncing...';
+    }
+
+    google.script.run
+      .withSuccessHandler(res => {
+        if (res && res.success) {
+          window._lastSyncedInjectionKey = sessionKey;
+          if (btn) btn.innerHTML = `✅ Synced to ${targetDivision}`;
+          showToast(res.message || `Successfully updated ${targetDivision}.`, 'success');
+        } else {
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage' : '💊 Update Dispensing';
+          }
+          showToast((res && res.error) || `Failed to update ${targetDivision}.`, 'error');
+        }
+      })
+      .withFailureHandler(err => {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage' : '💊 Update Dispensing';
+        }
+        showToast('Sync error: ' + (err && err.message ? err.message : err), 'error');
+      })
+      .pushTransfersToTargetSheet(transfers, targetDivision);
   }
 
   function promptRevertLastFileInjection() {
