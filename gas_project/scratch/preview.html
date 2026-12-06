@@ -4299,6 +4299,7 @@
                 <option value="EXPIRY_RISK">⚠️ Critical &amp; Near-Term Expiry (FEFO)</option>
                 <option value="OUT_OF_STOCK">🚫 Out-of-Stock (0 Qty) Replenishment</option>
                 <option value="AUDIT_LOG">📋 Stock-Out &amp; File Injection Audit</option>
+                <option value="WARD_CONSUMPTION">🏥 Ward / Department Consumption</option>
                 <option value="PENDING_COUNT">📝 Pending Physical Count</option>
               </select>
             </div>
@@ -9628,6 +9629,7 @@
           stopInjectionProgress(true);
           loadInventory();
           loadLogs();
+          saveWardConsumptionFromInjection(injectionState, payload);
           flashBtnSuccess('btn-execute-injection', 'Deducted!', () => {
             showToast(res.message || 'FEFO deductions executed successfully!', 'success');
             openInjectionSummaryModal(res);
@@ -9654,6 +9656,63 @@
         showToast(`[Preview Mock] Successfully executed FEFO deductions for ${payload.records.length} items!`, 'success');
         clearInjectionFile();
       }, 1500);
+    }
+  }
+
+  function saveWardConsumptionFromInjection(injState, payload) {
+    try {
+      const div = String((state && state.division) || 'WAREHOUSE').toUpperCase();
+      const storageKey = `armmc_ward_consumption_${div}`;
+      const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      const txDate = (payload && payload.transactionDate) || new Date().toISOString().slice(0, 10);
+      const srcFile = (injState && injState.sourceFileName) || 'Injected File';
+      const items = (injState && (injState.parsedRecords || injState.previewItems)) || [];
+      const newEntries = [];
+
+      items.forEach(item => {
+        const breakdowns = item.destBreakdown || item.wardBreakdown || item.destinations || item.departments || item.sources || [];
+        if (Array.isArray(breakdowns)) {
+          breakdowns.forEach(b => {
+            const wName = String(b.name || b.ward || b.dept || b.dest || b.department || b.destination || '').trim();
+            const wQty = parseFloat(b.qty || b.amount || b.value || 0) || 0;
+            const upperW = wName.toUpperCase();
+            if (wQty > 0 && upperW && upperW !== 'PHARMACY' && upperW !== 'PHARMACY STORAGE') {
+              newEntries.push({
+                dateOut: txDate,
+                itemCode: item.itemCode || '',
+                itemDesc: item.itemDesc || item.medicine || '',
+                ward: wName,
+                qty: wQty,
+                uom: item.uom || '',
+                sourceFile: srcFile
+              });
+            }
+          });
+        } else if (breakdowns && typeof breakdowns === 'object') {
+          Object.keys(breakdowns).forEach(wName => {
+            const wQty = parseFloat(breakdowns[wName]) || 0;
+            const upperW = String(wName).trim().toUpperCase();
+            if (wQty > 0 && upperW !== 'PHARMACY' && upperW !== 'PHARMACY STORAGE') {
+              newEntries.push({
+                dateOut: txDate,
+                itemCode: item.itemCode || '',
+                itemDesc: item.itemDesc || '',
+                ward: String(wName).trim(),
+                qty: wQty,
+                uom: item.uom || '',
+                sourceFile: srcFile
+              });
+            }
+          });
+        }
+      });
+
+      if (newEntries.length > 0) {
+        const combined = newEntries.concat(existing).slice(0, 1000);
+        localStorage.setItem(storageKey, JSON.stringify(combined));
+      }
+    } catch (e) {
+      console.warn('Could not save ward consumption:', e);
     }
   }
 
@@ -9745,7 +9804,11 @@
     bar.style.display = 'flex';
     summaryEl.innerHTML = `<strong>${escapeHtml(latest.sourceFile)}</strong> • Injected on <strong>${escapeHtml(latest.timestamp)}</strong> (Deducted <strong>-${latest.totalUnits.toLocaleString()} units</strong>)`;
 
-    const div = String((state && state.division) || 'WAREHOUSE').toUpperCase();
+    const srcUpper = String(latest.sourceFile || '').toUpperCase();
+    const div = srcUpper.includes('[STORAGE]') ? 'STORAGE'
+      : srcUpper.includes('[DISPENSING]') ? 'DISPENSING'
+      : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
+      : String((state && state.division) || 'WAREHOUSE').toUpperCase();
     const btnStorage = document.getElementById('btn-sync-to-storage');
     const btnDispensing = document.getElementById('btn-sync-to-dispensing');
     if (btnStorage) {
@@ -9781,6 +9844,11 @@
         rem.includes(latest.sourceFile || '');
     });
 
+    const targetColRegex = targetDivision === 'STORAGE'
+      ? /PHARMACY\s+STORAGE\s*:\s*([0-9,]+(?:\.[0-9]+)?)/i
+      : /(?<!\w)PHARMACY\s*:\s*([0-9,]+(?:\.[0-9]+)?)/i;
+
+    const wardConsumptionList = [];
     const transfers = logs.map(l => {
       const rem = String(l.remarks || '');
       const bidMatch = rem.match(/\[BID:([^\]]+)\]/);
@@ -9792,18 +9860,32 @@
         (String(it.itemCode || '').trim().toUpperCase() === lCode && (!lExp || String(it.expDate || it.expiry || '').trim() === lExp))
       ) || {};
 
+      // Extract only the target column quantity (PHARMACY STORAGE or PHARMACY) if breakdown exists in remarks
+      const colMatch = rem.match(targetColRegex);
+      const totalDeducted = Math.abs(parseFloat(l.qtyOut) || 0);
+      const targetQty = colMatch ? (parseFloat(colMatch[1].replace(/,/g, '')) || 0) : 0;
+
+      if (totalDeducted > targetQty) {
+        const consumed = totalDeducted - targetQty;
+        wardConsumptionList.push(`${lCode}: ${consumed.toLocaleString()}`);
+      }
+
       return {
         itemCode: l.itemCode || matchedItem.itemCode || '',
         itemDesc: l.itemDesc || matchedItem.itemDesc || '',
         brand: l.brand || l.brandName || matchedItem.brandName || matchedItem.brand || '',
         uom: l.uom || matchedItem.uom || '',
-        qty: Math.abs(parseFloat(l.qtyOut) || 0),
+        qty: targetQty,
         expiry: l.expiry || l.expDate || matchedItem.expDate || matchedItem.expiry || '',
         price: l.price || l.acquisitionPrice || matchedItem.acquisitionPrice || matchedItem.price || '',
         source: l.source || matchedItem.source || 'Regular',
         batchNo: logBid || matchedItem.batchId || matchedItem.batchNo || ''
       };
     }).filter(t => t.qty > 0 && t.itemCode);
+
+    if (wardConsumptionList.length > 0) {
+      showToast(`Ward/Dept Consumption noted: ${wardConsumptionList.slice(0, 3).join(', ')}${wardConsumptionList.length > 3 ? '...' : ''}`, 'info');
+    }
 
     if (transfers.length === 0) {
       showToast(`No transferable items found in the last injection for ${targetDivision}.`, 'warning');
@@ -10611,7 +10693,100 @@
     let kpiHtml = '';
     let tableHtml = '';
 
-    if (reportType === 'AUDIT_LOG') {
+    if (reportType === 'WARD_CONSUMPTION') {
+      const div = String((state && state.division) || 'WAREHOUSE').toUpperCase();
+      let savedRows = [];
+      try {
+        savedRows = JSON.parse(localStorage.getItem(`armmc_ward_consumption_${div}`) || '[]');
+      } catch (e) {
+        savedRows = [];
+      }
+
+      let wardRows = savedRows.slice();
+      if (wardRows.length === 0) {
+        const seenKeys = new Set();
+        (state.logs || []).forEach(l => {
+          const rem = String(l.remarks || '');
+          if (!rem.includes('File Injection:') || rem.toUpperCase().includes('REVERTED')) return;
+          const idMatch = rem.match(/\[(INJ-\d{8}-\d{6})\]/);
+          const injKey = idMatch ? idMatch[1] : String(l.timestamp || l.dateOut || '');
+          const arrowIdx = rem.indexOf('->');
+          const startIdx = arrowIdx !== -1 ? arrowIdx + 2 : rem.indexOf('(');
+          if (startIdx === -1) return;
+          const slice = rem.slice(startIdx);
+          const matches = slice.matchAll(/([A-Za-z0-9\s\-\/&\.]+?)\s*\(([0-9,]+(?:\.[0-9]+)?)\)/g);
+          for (const m of matches) {
+            const wardName = m[1].replace(/^[\s,]+/, '').trim();
+            const wardQty = parseFloat(m[2].replace(/,/g, '')) || 0;
+            const upperW = wardName.toUpperCase();
+            if (wardQty > 0 && upperW && upperW !== 'PHARMACY' && upperW !== 'PHARMACY STORAGE') {
+              const dedupKey = `${injKey}|${String(l.itemCode || '').toUpperCase()}|${upperW}`;
+              if (seenKeys.has(dedupKey)) continue;
+              seenKeys.add(dedupKey);
+              wardRows.push({
+                dateOut: l.dateOut || String(l.timestamp || '').slice(0, 10),
+                itemCode: l.itemCode || '',
+                itemDesc: l.itemDesc || '',
+                ward: wardName,
+                qty: wardQty,
+                uom: l.uom || ''
+              });
+            }
+          }
+        });
+      }
+      if (sourceFilter !== 'ALL') {
+        wardRows = wardRows.filter(r => getProcurementCategory(r.itemCode, r.itemDesc) === sourceFilter);
+      }
+      if (medQuery) {
+        wardRows = wardRows.filter(r =>
+          String(r.itemCode || '').toLowerCase().includes(medQuery) ||
+          String(r.itemDesc || '').toLowerCase().includes(medQuery)
+        );
+      }
+      if (dateFrom) {
+        wardRows = wardRows.filter(r => String(r.dateOut || '').slice(0, 10) >= dateFrom);
+      }
+      if (dateTo) {
+        wardRows = wardRows.filter(r => String(r.dateOut || '').slice(0, 10) <= dateTo);
+      }
+
+      const totalConsumed = wardRows.reduce((s, r) => s + r.qty, 0);
+      kpiHtml = `
+        <div class="report-kpi-box"><div class="report-kpi-label">Ward Consumption Entries</div><div class="report-kpi-val">${wardRows.length.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">Total Consumed Units</div><div class="report-kpi-val">${totalConsumed.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">Source Filter</div><div class="report-kpi-val">${escapeHtml(sourceFilter)}</div></div>
+      `;
+
+      const rowsHtml = wardRows.length === 0
+        ? '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">No ward/department consumption records match the selected filters.</td></tr>'
+        : wardRows.slice(0, 500).map(r => `
+          <tr>
+            <td style="white-space:nowrap;">${escapeHtml(r.dateOut)}</td>
+            <td style="font-family:monospace; font-weight:600;">${escapeHtml(r.itemCode)}</td>
+            <td>${escapeHtml(r.itemDesc)}</td>
+            <td><span style="font-weight:700; color:#1e40af;">${escapeHtml(r.ward)}</span></td>
+            <td>${escapeHtml(r.uom || '--')}</td>
+            <td style="text-align:right; font-weight:700; color:#dc2626;">${r.qty.toLocaleString()}</td>
+          </tr>
+        `).join('');
+
+      tableHtml = `
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Item Code</th>
+              <th>Generic Description</th>
+              <th>Ward / Department</th>
+              <th>UOM</th>
+              <th style="text-align:right;">Consumed Qty</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    } else if (reportType === 'AUDIT_LOG') {
       let logs = (state.logs || []).slice();
       if (sourceFilter !== 'ALL') {
         logs = logs.filter(l => getProcurementCategory(l.itemCode, l.itemDesc) === sourceFilter);
