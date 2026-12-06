@@ -3410,6 +3410,7 @@ function executeFileInjectionDeduction(payload) {
         const resolvedUom = b.uom || inferUomFromDescription(b.desc);
         const sourceDetail = buildInjectionSourceDetail_(rec, fileType);
 
+        const bidTag = b.batchId ? ' [BID:' + b.batchId + ']' : '';
         queueLogRow({
           timestamp: nowObj,
           dateOut: cleanDate,
@@ -3422,7 +3423,7 @@ function executeFileInjectionDeduction(payload) {
           qtyOut: deductFromBatch,
           previousQty: b.qty,
           remainingBalance: newBal,
-          remarks: injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + ']'
+          remarks: injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + ']' + bidTag
         });
 
         // Update in-memory batch qty for any subsequent items in file
@@ -3585,16 +3586,30 @@ function revertFileInjection(payload) {
 
       if (qtyOut <= 0) continue; // Shortage/unmatched audit line had 0 deducted
 
-      // Find matching row in STORAGE sheet
+      // Find matching row in active inventory sheet (1. Exact BATCH ID -> 2. Code + Brand + Expiry -> 3. Code + Expiry -> 4. Code alone)
       let targetInvRow = -1;
-      for (let r = 1; r < invValues.length; r++) {
-        const iCode = String(invValues[r][info.colCode] || '').trim().toUpperCase();
-        if (iCode !== code) continue;
-        const iBrand = info.colBrand !== -1 ? String(invValues[r][info.colBrand] || '').trim().toUpperCase() : '';
-        const iExp = normalizeExpiryString(invValues[r][info.colExp], ssTz);
-        if (iExp === exp && (!brand || brand === 'STANDARD' || iBrand === brand)) {
-          targetInvRow = r;
-          break;
+      const bidMatch = item.remarkStr.match(/\[BID:([^\]]+)\]/i);
+      const logBatchId = bidMatch ? String(bidMatch[1] || '').trim() : '';
+
+      if (logBatchId && info.colBatchId !== -1) {
+        for (let r = 1; r < invValues.length; r++) {
+          if (String(invValues[r][info.colBatchId] || '').trim() === logBatchId) {
+            targetInvRow = r;
+            break;
+          }
+        }
+      }
+
+      if (targetInvRow === -1) {
+        for (let r = 1; r < invValues.length; r++) {
+          const iCode = String(invValues[r][info.colCode] || '').trim().toUpperCase();
+          if (iCode !== code) continue;
+          const iBrand = info.colBrand !== -1 ? String(invValues[r][info.colBrand] || '').trim().toUpperCase() : '';
+          const iExp = normalizeExpiryString(invValues[r][info.colExp], ssTz).toUpperCase();
+          if (iExp === exp.toUpperCase() && (!brand || brand === 'STANDARD' || iBrand === brand)) {
+            targetInvRow = r;
+            break;
+          }
         }
       }
       // Fallback: match by Item Code + Expiry, or Item Code alone

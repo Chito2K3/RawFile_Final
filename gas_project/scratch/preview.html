@@ -3127,6 +3127,155 @@
     border-color: rgba(245, 158, 11, 0.45);
     color: #fcd34d;
   }
+
+  /* ============================================================================
+   * PRINTABLE & PDF REPORT GENERATOR STYLES
+   * ============================================================================ */
+  .report-controls-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+  }
+
+  .report-sheet {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 28px 32px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+  }
+
+  .report-doc-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    gap: 16px;
+  }
+
+  .report-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .report-kpi-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 12px;
+    background: #f8fafc;
+  }
+
+  .report-kpi-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #475569;
+  }
+
+  .report-kpi-val {
+    font-size: 15px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-top: 2px;
+  }
+
+  .report-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+    color: #0f172a;
+  }
+
+  .report-table th {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-weight: 700;
+    text-align: left;
+    padding: 7px 8px;
+    border: 1px solid #cbd5e1;
+    font-size: 10.5px;
+    text-transform: uppercase;
+  }
+
+  .report-table td {
+    padding: 6px 8px;
+    border: 1px solid #e2e8f0;
+    vertical-align: top;
+  }
+
+  .report-signatures {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+    margin-top: 32px;
+    padding-top: 12px;
+    break-inside: avoid;
+  }
+
+  .report-sig-box {
+    text-align: center;
+  }
+
+  .report-sig-line {
+    border-top: 1px solid #0f172a;
+    margin-top: 34px;
+    padding-top: 4px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .report-sig-role {
+    font-size: 10.5px;
+    color: #475569;
+  }
+
+  @media print {
+    body {
+      background: #ffffff !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+    .app-header,
+    .stats-banner,
+    .tab-nav,
+    .report-controls-card,
+    .toast-container,
+    .modal-backdrop,
+    .no-print {
+      display: none !important;
+    }
+    .app-container {
+      width: 100% !important;
+      max-width: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: #ffffff !important;
+    }
+    .tab-content-area {
+      padding: 0 !important;
+    }
+    .report-sheet {
+      border: none !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+    }
+    .report-table thead {
+      display: table-header-group;
+    }
+    .report-table tr {
+      break-inside: avoid;
+    }
+  }
 </style>
 </head>
 
@@ -3312,6 +3461,15 @@
           <line x1="16" y1="17" x2="8" y2="17" />
         </svg>
         Stock-Out Audit Log
+      </button>
+      <button class="tab-btn" data-tab="tab-reports">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9V2h12v7" />
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+          <rect x="6" y="14" width="12" height="8" />
+        </svg>
+        Reports (Print / PDF)
       </button>
     </nav>
 
@@ -4104,6 +4262,88 @@
               <!-- Dynamically populated -->
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <!-- TAB: REPORTS (PRINTABLE & SAVE TO PDF) -->
+      <section id="tab-reports" class="tab-pane">
+        <div class="report-controls-card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <h2 style="font-size:16px; font-weight:700; color:var(--text-primary); margin:0;">📊 Printable &amp; PDF Report Generator</h2>
+              <p style="font-size:12px; color:var(--text-secondary); margin:2px 0 0 0;">Select a report type, apply filters, and click Print / Save as PDF.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="generateAppReport()">🔄 Refresh Report</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="printAppReport()">🖨️ Print / Save as PDF</button>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
+            <div>
+              <label class="form-label" for="report-type-select">Report Type</label>
+              <select id="report-type-select" class="form-select" onchange="onReportTypeChange()">
+                <option value="INVENTORY_VALUATION">📦 Full Inventory &amp; Valuation</option>
+                <option value="EXPIRY_RISK">⚠️ Critical &amp; Near-Term Expiry (FEFO)</option>
+                <option value="OUT_OF_STOCK">🚫 Out-of-Stock (0 Qty) Replenishment</option>
+                <option value="AUDIT_LOG">📋 Stock-Out &amp; File Injection Audit</option>
+                <option value="PENDING_COUNT">📝 Pending Physical Count</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="form-label" for="report-source-filter">Procurement Source</label>
+              <select id="report-source-filter" class="form-select" onchange="generateAppReport()">
+                <option value="ALL">All Sources</option>
+                <option value="REGULAR">Regular</option>
+                <option value="CONSIGNMENT">Consignment</option>
+                <option value="EMERGENCY">Emergency Purchase</option>
+                <option value="DONATION">Donation</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="form-label" for="report-medicine-filter">Item Code / Generic Name (Optional)</label>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input type="text" id="report-medicine-filter" list="report-medicine-datalist" class="form-input"
+                  placeholder="Type or select Code / Generic..." oninput="generateAppReport()" autocomplete="off">
+                <button type="button" class="btn btn-outline btn-sm" onclick="clearReportMedicineFilter()" title="Clear medicine filter">✕</button>
+              </div>
+              <datalist id="report-medicine-datalist"></datalist>
+            </div>
+
+            <div id="report-date-from-wrap" style="display:none;">
+              <label class="form-label" for="report-date-from">From Date</label>
+              <input type="date" id="report-date-from" class="form-input" onchange="generateAppReport()">
+            </div>
+
+            <div id="report-date-to-wrap" style="display:none;">
+              <label class="form-label" for="report-date-to">To Date</label>
+              <input type="date" id="report-date-to" class="form-input" onchange="generateAppReport()">
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);">
+            <div>
+              <label class="form-label" for="report-sig-prepared">Prepared By</label>
+              <input type="text" id="report-sig-prepared" class="form-input" placeholder="e.g. Pharmacist Name" oninput="generateAppReport()">
+            </div>
+            <div>
+              <label class="form-label" for="report-sig-checked">Checked By</label>
+              <input type="text" id="report-sig-checked" class="form-input" placeholder="e.g. Supervisor Name" oninput="generateAppReport()">
+            </div>
+            <div>
+              <label class="form-label" for="report-sig-noted">Noted By</label>
+              <input type="text" id="report-sig-noted" class="form-input" placeholder="e.g. Chief Pharmacist" oninput="generateAppReport()">
+            </div>
+          </div>
+        </div>
+
+        <!-- Printable Report Sheet -->
+        <div id="printable-report-area" class="report-sheet">
+          <div id="report-preview-content">
+            <div style="text-align:center; padding:40px; color:#64748b;">Loading report preview...</div>
+          </div>
         </div>
       </section>
 
@@ -5107,6 +5347,8 @@
       loadLogs();
     } else if (tabId === 'tab-restock') {
       filterRestockTable();
+    } else if (tabId === 'tab-reports') {
+      generateAppReport();
     }
   }
 
@@ -10175,6 +10417,257 @@
       closeModal('modal-switch-division');
       showToast(`[Preview] Switched to Edition ${prof.editionNumber}: ${prof.headerTitle}!`, 'success');
     }
+  }
+
+  // ============================================================================
+  // PRINTABLE & PDF REPORT GENERATOR
+  // ============================================================================
+  function onReportTypeChange() {
+    const typeEl = document.getElementById('report-type-select');
+    const isAudit = typeEl && typeEl.value === 'AUDIT_LOG';
+    const fromWrap = document.getElementById('report-date-from-wrap');
+    const toWrap = document.getElementById('report-date-to-wrap');
+    if (fromWrap) fromWrap.style.display = isAudit ? 'block' : 'none';
+    if (toWrap) toWrap.style.display = isAudit ? 'block' : 'none';
+
+    if (isAudit && (!state.logs || state.logs.length === 0) && typeof google !== 'undefined' && google.script && google.script.run) {
+      const container = document.getElementById('report-preview-content');
+      if (container) container.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b;">Loading Stock-Out Audit Log...</div>';
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (res && res.success && Array.isArray(res.logs)) {
+            state.logs = res.logs;
+          }
+          generateAppReport();
+        })
+        .withFailureHandler(() => generateAppReport())
+        .getRecentLogs();
+      return;
+    }
+
+    generateAppReport();
+  }
+
+  function populateReportMedicineDatalist() {
+    const dl = document.getElementById('report-medicine-datalist');
+    if (!dl) return;
+    const seen = new Set();
+    const opts = [];
+    (state.items || []).forEach(it => {
+      const code = String(it.itemCode || '').trim();
+      const desc = String(it.itemDesc || '').trim();
+      if (code && !seen.has(code)) {
+        seen.add(code);
+        opts.push(`<option value="${escapeHtml(code)}">${escapeHtml(desc)}</option>`);
+      }
+      if (desc && !seen.has(desc)) {
+        seen.add(desc);
+        opts.push(`<option value="${escapeHtml(desc)}">${escapeHtml(code)}</option>`);
+      }
+    });
+    dl.innerHTML = opts.join('');
+  }
+
+  function clearReportMedicineFilter() {
+    const el = document.getElementById('report-medicine-filter');
+    if (el) el.value = '';
+    generateAppReport();
+  }
+
+  function generateAppReport() {
+    const container = document.getElementById('report-preview-content');
+    if (!container) return;
+    populateReportMedicineDatalist();
+
+    const reportType = (document.getElementById('report-type-select') || {}).value || 'INVENTORY_VALUATION';
+    const sourceFilter = (document.getElementById('report-source-filter') || {}).value || 'ALL';
+    const medQuery = ((document.getElementById('report-medicine-filter') || {}).value || '').trim().toLowerCase();
+    const dateFrom = (document.getElementById('report-date-from') || {}).value || '';
+    const dateTo = (document.getElementById('report-date-to') || {}).value || '';
+
+    const sigPrepared = ((document.getElementById('report-sig-prepared') || {}).value || '').trim() || '________________________';
+    const sigChecked = ((document.getElementById('report-sig-checked') || {}).value || '').trim() || '________________________';
+    const sigNoted = ((document.getElementById('report-sig-noted') || {}).value || '').trim() || '________________________';
+
+    const prof = state.divisionProfile || FRONTEND_DIVISION_PROFILES.WAREHOUSE;
+    const nowStr = new Date().toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
+
+    const titlesMap = {
+      INVENTORY_VALUATION: 'Full Inventory & Valuation Report',
+      EXPIRY_RISK: 'Critical & Near-Term Expiry Risk Report (FEFO)',
+      OUT_OF_STOCK: 'Out-of-Stock (0 Qty) Replenishment Report',
+      AUDIT_LOG: 'Stock-Out & File Injection Audit Report',
+      PENDING_COUNT: 'Pending Physical Count Verification Report'
+    };
+
+    const reportTitle = titlesMap[reportType] || 'Pharmacy Inventory Report';
+    let kpiHtml = '';
+    let tableHtml = '';
+
+    if (reportType === 'AUDIT_LOG') {
+      let logs = (state.logs || []).slice();
+      if (sourceFilter !== 'ALL') {
+        logs = logs.filter(l => getProcurementCategory(l.itemCode, l.itemDesc) === sourceFilter);
+      }
+      if (medQuery) {
+        logs = logs.filter(l =>
+          String(l.itemCode || '').toLowerCase().includes(medQuery) ||
+          String(l.itemDesc || '').toLowerCase().includes(medQuery)
+        );
+      }
+      if (dateFrom) {
+        logs = logs.filter(l => String(l.dateOut || '').slice(0, 10) >= dateFrom);
+      }
+      if (dateTo) {
+        logs = logs.filter(l => String(l.dateOut || '').slice(0, 10) <= dateTo);
+      }
+
+      const totalOut = logs.reduce((s, l) => s + (Number(l.qtyOut) || 0), 0);
+      kpiHtml = `
+        <div class="report-kpi-box"><div class="report-kpi-label">Total Transactions</div><div class="report-kpi-val">${logs.length.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">Total Units Out</div><div class="report-kpi-val">${totalOut.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">Source Filter</div><div class="report-kpi-val">${escapeHtml(sourceFilter)}</div></div>
+      `;
+
+      const rowsHtml = logs.length === 0
+        ? '<tr><td colspan="7" style="text-align:center; padding:24px; color:#64748b;">No audit transactions match the selected filters.</td></tr>'
+        : logs.slice(0, 500).map(l => `
+          <tr>
+            <td style="font-family:monospace; white-space:nowrap;">${escapeHtml(l.dateOut || '--')}</td>
+            <td style="font-family:monospace; font-weight:600;">${escapeHtml(l.itemCode || '')}</td>
+            <td>${escapeHtml(l.itemDesc || '')}</td>
+            <td>${escapeHtml(l.brandName || '--')}</td>
+            <td style="text-align:right; font-weight:700;">${Number(l.qtyOut || 0).toLocaleString()}</td>
+            <td style="text-align:right;">${Number(l.remainingBalance || 0).toLocaleString()}</td>
+            <td style="font-size:10.5px;">${escapeHtml(l.remarks || '')}</td>
+          </tr>
+        `).join('');
+
+      tableHtml = `
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th style="width:85px;">Date Out</th>
+              <th style="width:95px;">Item Code</th>
+              <th>Generic Description</th>
+              <th style="width:100px;">Brand</th>
+              <th style="width:70px; text-align:right;">Qty Out</th>
+              <th style="width:80px; text-align:right;">Remaining</th>
+              <th>Remarks</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    } else {
+      let items = (state.items || []).slice();
+      if (sourceFilter !== 'ALL') {
+        items = items.filter(i => getProcurementCategory(i.itemCode, i.itemDesc) === sourceFilter);
+      }
+      if (medQuery) {
+        items = items.filter(i =>
+          String(i.itemCode || '').toLowerCase().includes(medQuery) ||
+          String(i.itemDesc || '').toLowerCase().includes(medQuery)
+        );
+      }
+
+      if (reportType === 'EXPIRY_RISK') {
+        items = items.filter(i => !i.isZeroStock && (i.expStatus === 'EXPIRED' || i.expStatus === 'CRITICAL_2026' || i.expStatus === 'NEAR_2027'));
+      } else if (reportType === 'OUT_OF_STOCK') {
+        items = items.filter(i => i.isZeroStock);
+      } else if (reportType === 'PENDING_COUNT') {
+        items = items.filter(i => i.expStatus === 'PENDING_COUNT');
+      }
+
+      const totalUnits = items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+      const totalVal = items.reduce((s, i) => s + ((Number(i.qty) || 0) * (Number(i.acquisitionPrice) || 0)), 0);
+
+      kpiHtml = `
+        <div class="report-kpi-box"><div class="report-kpi-label">Total Batches</div><div class="report-kpi-val">${items.length.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">${escapeHtml(prof.totalUnitsLabel)}</div><div class="report-kpi-val">${totalUnits.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">Total Valuation</div><div class="report-kpi-val">₱${totalVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div></div>
+      `;
+
+      const rowsHtml = items.length === 0
+        ? '<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">No records match the selected report criteria.</td></tr>'
+        : items.map(i => {
+          const lineVal = (Number(i.qty) || 0) * (Number(i.acquisitionPrice) || 0);
+          return `
+            <tr>
+              <td style="font-family:monospace; font-weight:600;">${escapeHtml(i.itemCode || '')}</td>
+              <td>${escapeHtml(i.itemDesc || '')}</td>
+              <td>${escapeHtml(i.brandName || '--')}</td>
+              <td style="text-align:center;">${escapeHtml(i.uom || '')}</td>
+              <td style="text-align:right; font-weight:700;">${Number(i.qty || 0).toLocaleString()}</td>
+              <td style="text-align:center;">${escapeHtml(i.expDate || 'NO EXPIRY')}</td>
+              <td style="text-align:right;">₱${Number(i.acquisitionPrice || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+              <td style="text-align:right; font-weight:600;">₱${lineVal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            </tr>
+          `;
+        }).join('');
+
+      tableHtml = `
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th style="width:95px;">Item Code</th>
+              <th>Generic Description</th>
+              <th style="width:100px;">Brand</th>
+              <th style="width:65px; text-align:center;">UOM</th>
+              <th style="width:80px; text-align:right;">${escapeHtml(prof.qtyColumnLabel)}</th>
+              <th style="width:80px; text-align:center;">Expiry</th>
+              <th style="width:85px; text-align:right;">Unit Price</th>
+              <th style="width:95px; text-align:right;">Total Value</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    }
+
+    container.innerHTML = `
+      <div class="report-doc-header">
+        <div>
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#475569;">
+            Amang Rodriguez Memorial Medical Center • Pharmacy Department
+          </div>
+          <h2 style="margin:3px 0 4px 0; font-size:18px; font-weight:800; color:#0f172a;">${escapeHtml(reportTitle)}</h2>
+          <div style="font-size:11.5px; color:#475569;">
+            Division: <strong>${escapeHtml(prof.editionNumber + '. ' + prof.divisionLabel)}</strong> &nbsp;|&nbsp;
+            Source: <strong>${escapeHtml(sourceFilter)}</strong>${medQuery ? ` &nbsp;|&nbsp; Filter: <strong>${escapeHtml(medQuery.toUpperCase())}</strong>` : ''}
+          </div>
+        </div>
+        <div style="text-align:right; font-size:11px; color:#475569;">
+          <div><strong>Generated:</strong></div>
+          <div>${escapeHtml(nowStr)}</div>
+        </div>
+      </div>
+
+      <div class="report-kpi-strip">${kpiHtml}</div>
+      ${tableHtml}
+
+      <div class="report-signatures">
+        <div class="report-sig-box">
+          <div class="report-sig-line">${escapeHtml(sigPrepared)}</div>
+          <div class="report-sig-role">Prepared By</div>
+        </div>
+        <div class="report-sig-box">
+          <div class="report-sig-line">${escapeHtml(sigChecked)}</div>
+          <div class="report-sig-role">Checked By</div>
+        </div>
+        <div class="report-sig-box">
+          <div class="report-sig-line">${escapeHtml(sigNoted)}</div>
+          <div class="report-sig-role">Noted By</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function printAppReport() {
+    generateAppReport();
+    setTimeout(() => {
+      window.print();
+    }, 150);
   }
 
 </script>

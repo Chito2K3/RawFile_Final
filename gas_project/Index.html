@@ -196,6 +196,15 @@
         </svg>
         Stock-Out Audit Log
       </button>
+      <button class="tab-btn" data-tab="tab-reports">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9V2h12v7" />
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+          <rect x="6" y="14" width="12" height="8" />
+        </svg>
+        Reports (Print / PDF)
+      </button>
     </nav>
 
     <!-- Tab Content -->
@@ -987,6 +996,88 @@
               <!-- Dynamically populated -->
             </tbody>
           </table>
+        </div>
+      </section>
+
+      <!-- TAB: REPORTS (PRINTABLE & SAVE TO PDF) -->
+      <section id="tab-reports" class="tab-pane">
+        <div class="report-controls-card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <h2 style="font-size:16px; font-weight:700; color:var(--text-primary); margin:0;">📊 Printable &amp; PDF Report Generator</h2>
+              <p style="font-size:12px; color:var(--text-secondary); margin:2px 0 0 0;">Select a report type, apply filters, and click Print / Save as PDF.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="generateAppReport()">🔄 Refresh Report</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="printAppReport()">🖨️ Print / Save as PDF</button>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px;">
+            <div>
+              <label class="form-label" for="report-type-select">Report Type</label>
+              <select id="report-type-select" class="form-select" onchange="onReportTypeChange()">
+                <option value="INVENTORY_VALUATION">📦 Full Inventory &amp; Valuation</option>
+                <option value="EXPIRY_RISK">⚠️ Critical &amp; Near-Term Expiry (FEFO)</option>
+                <option value="OUT_OF_STOCK">🚫 Out-of-Stock (0 Qty) Replenishment</option>
+                <option value="AUDIT_LOG">📋 Stock-Out &amp; File Injection Audit</option>
+                <option value="PENDING_COUNT">📝 Pending Physical Count</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="form-label" for="report-source-filter">Procurement Source</label>
+              <select id="report-source-filter" class="form-select" onchange="generateAppReport()">
+                <option value="ALL">All Sources</option>
+                <option value="REGULAR">Regular</option>
+                <option value="CONSIGNMENT">Consignment</option>
+                <option value="EMERGENCY">Emergency Purchase</option>
+                <option value="DONATION">Donation</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="form-label" for="report-medicine-filter">Item Code / Generic Name (Optional)</label>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input type="text" id="report-medicine-filter" list="report-medicine-datalist" class="form-input"
+                  placeholder="Type or select Code / Generic..." oninput="generateAppReport()" autocomplete="off">
+                <button type="button" class="btn btn-outline btn-sm" onclick="clearReportMedicineFilter()" title="Clear medicine filter">✕</button>
+              </div>
+              <datalist id="report-medicine-datalist"></datalist>
+            </div>
+
+            <div id="report-date-from-wrap" style="display:none;">
+              <label class="form-label" for="report-date-from">From Date</label>
+              <input type="date" id="report-date-from" class="form-input" onchange="generateAppReport()">
+            </div>
+
+            <div id="report-date-to-wrap" style="display:none;">
+              <label class="form-label" for="report-date-to">To Date</label>
+              <input type="date" id="report-date-to" class="form-input" onchange="generateAppReport()">
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-top:12px; padding-top:12px; border-top:1px solid var(--border-color);">
+            <div>
+              <label class="form-label" for="report-sig-prepared">Prepared By</label>
+              <input type="text" id="report-sig-prepared" class="form-input" placeholder="e.g. Pharmacist Name" oninput="generateAppReport()">
+            </div>
+            <div>
+              <label class="form-label" for="report-sig-checked">Checked By</label>
+              <input type="text" id="report-sig-checked" class="form-input" placeholder="e.g. Supervisor Name" oninput="generateAppReport()">
+            </div>
+            <div>
+              <label class="form-label" for="report-sig-noted">Noted By</label>
+              <input type="text" id="report-sig-noted" class="form-input" placeholder="e.g. Chief Pharmacist" oninput="generateAppReport()">
+            </div>
+          </div>
+        </div>
+
+        <!-- Printable Report Sheet -->
+        <div id="printable-report-area" class="report-sheet">
+          <div id="report-preview-content">
+            <div style="text-align:center; padding:40px; color:#64748b;">Loading report preview...</div>
+          </div>
         </div>
       </section>
 
