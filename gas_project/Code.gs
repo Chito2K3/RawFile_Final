@@ -4020,6 +4020,23 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
       targetSheet.getRange(lastRow + 1, 1, rowsToAppend.length, lastCol).setValues(rowsToAppend);
     }
 
+    // Sort target sheet data rows alphabetically by Generic Description (A -> Z), then FEFO (earliest expiry first)
+    const finalLastRow = targetSheet.getLastRow();
+    if (finalLastRow > 2 && colDesc !== -1) {
+      const allRows = targetSheet.getRange(2, 1, finalLastRow - 1, lastCol).getValues();
+      allRows.sort((a, b) => {
+        const dA = cleanGenericDesc(a[colDesc] || a[colCode] || '');
+        const dB = cleanGenericDesc(b[colDesc] || b[colCode] || '');
+        const cmp = dA.localeCompare(dB);
+        if (cmp !== 0) return cmp;
+        if (colExp !== -1) {
+          return getExpiryComparableScore(a[colExp], Session.getScriptTimeZone()) - getExpiryComparableScore(b[colExp], Session.getScriptTimeZone());
+        }
+        return 0;
+      });
+      targetSheet.getRange(2, 1, allRows.length, lastCol).setValues(allRows);
+    }
+
     return {
       success: true,
       targetDivision: divKey,

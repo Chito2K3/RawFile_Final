@@ -4360,6 +4360,7 @@
                 <option value="OUT_OF_STOCK">🚫 Out-of-Stock (0 Qty) Replenishment</option>
                 <option value="AUDIT_LOG">📋 Stock-Out &amp; File Injection Audit</option>
                 <option value="WARD_CONSUMPTION">🏥 Ward / Department Consumption</option>
+                <option value="DISP_CONSUMPTION">💊 Dispensing Consumption (DISP + CONS)</option>
                 <option value="PENDING_COUNT">📝 Pending Physical Count</option>
               </select>
             </div>
@@ -5762,6 +5763,13 @@
     }
   }
 
+  function isUnencodedPlaceholder(item) {
+    if (!item) return false;
+    const b = String(item.brandName || '').trim();
+    const r = String(item.remarks || '').trim();
+    return Boolean(item.isZeroStock && (!b || b === '--') && item.expStatus === 'NO_EXPIRY' && !r);
+  }
+
   // Filter and Live Search Logic (Matches Code, Generic, Brand, Expiry + Procurement Source)
   function applyFilter() {
     const query = (document.getElementById('search-input').value || '').toLowerCase().trim();
@@ -5770,9 +5778,14 @@
 
     const sourceList = state.viewMode === 'CONSOLIDATED' ? (state.consolidatedItems || []) : (state.rawItems || []);
     state.items = sourceList;
-    updateCategoryCountsInBar('inv', sourceList, i => i.itemCode, i => i.itemDesc);
 
-    state.filteredItems = sourceList.filter(item => {
+    // Hide unencoded 0-stock master placeholders from Source counts & default view (unless explicitly filtering ZERO / NO_EXPIRY)
+    const activeList = (statusFilter === 'ZERO' || statusFilter === 'NO_EXPIRY')
+      ? sourceList
+      : sourceList.filter(i => !isUnencodedPlaceholder(i));
+    updateCategoryCountsInBar('inv', activeList, i => i.itemCode, i => i.itemDesc);
+
+    state.filteredItems = activeList.filter(item => {
       const itemCat = getProcurementCategory(item.itemCode, item.itemDesc);
       if (srcFilter !== 'ALL' && itemCat !== srcFilter) return false;
 
@@ -5793,6 +5806,15 @@
       else if (statusFilter === 'DONATION') matchStatus = (item.isDonation || itemCat === 'DONATION');
 
       return matchQuery && matchStatus;
+    });
+
+    // Sort alphabetically by Generic Description (A -> Z), then FEFO (earliest expiry first)
+    state.filteredItems.sort((a, b) => {
+      const descA = cleanGenericDescText(a.itemDesc || a.itemCode || '');
+      const descB = cleanGenericDescText(b.itemDesc || b.itemCode || '');
+      const cmp = descA.localeCompare(descB);
+      if (cmp !== 0) return cmp;
+      return getMockExpiryComparableScore(a.expDate) - getMockExpiryComparableScore(b.expDate);
     });
 
     renderInventoryTable();
@@ -9813,6 +9835,34 @@
         const combined = newEntries.concat(existing).slice(0, 1000);
         localStorage.setItem(storageKey, JSON.stringify(combined));
       }
+
+      // Also persist Dispensing (DISP + CONS) combined consumption entries
+      const dispKey = `armmc_disp_consumption_${div}`;
+      const existingDisp = JSON.parse(localStorage.getItem(dispKey) || '[]');
+      const seenDisp = new Set(existingDisp.map(e => `${String(e.dateOut || '').slice(0, 10)}|${String(e.itemCode || '').toUpperCase()}`));
+      const newDispEntries = [];
+      items.forEach(item => {
+        const dQty = parseFloat(item.dispensingQty || 0) || 0;
+        const cQty = parseFloat(item.consumptionQty || 0) || 0;
+        const tQty = parseFloat(item.totalDeductQty || item.quantityToDeduct || (dQty + cQty)) || 0;
+        if ((dQty > 0 || cQty > 0) && tQty > 0) {
+          const dk = `${String(txDate).slice(0, 10)}|${String(item.itemCode || '').toUpperCase()}`;
+          if (seenDisp.has(dk)) return;
+          seenDisp.add(dk);
+          newDispEntries.push({
+            dateOut: txDate,
+            itemCode: item.itemCode || '',
+            itemDesc: item.itemDesc || item.medicine || '',
+            dispQty: dQty,
+            consQty: cQty,
+            totalQty: tQty,
+            sourceFile: srcFile
+          });
+        }
+      });
+      if (newDispEntries.length > 0) {
+        localStorage.setItem(dispKey, JSON.stringify(newDispEntries.concat(existingDisp).slice(0, 1000)));
+      }
     } catch (e) {
       console.warn('Could not save ward consumption:', e);
     }
@@ -9947,8 +9997,8 @@
     });
 
     const targetColRegex = targetDivision === 'STORAGE'
-      ? /PHARMACY\s+STORAGE\s*:\s*([0-9,]+(?:\.[0-9]+)?)/i
-      : /(?<!\w)PHARMACY\s*:\s*([0-9,]+(?:\.[0-9]+)?)/i;
+      ? /PHARMACY\s+STORAGE\s*(?::\s*|\()\s*([0-9,]+(?:\.[0-9]+)?)/i
+      : /(?<!\w)PHARMACY(?!\s+STORAGE)\s*(?::\s*|\()\s*([0-9,]+(?:\.[0-9]+)?)/i;
 
     const wardConsumptionList = [];
     const transfers = logs.map(l => {
@@ -9965,7 +10015,8 @@
       // Extract only the target column quantity (PHARMACY STORAGE or PHARMACY) if breakdown exists in remarks
       const colMatch = rem.match(targetColRegex);
       const totalDeducted = Math.abs(parseFloat(l.qtyOut) || 0);
-      const targetQty = colMatch ? (parseFloat(colMatch[1].replace(/,/g, '')) || 0) : 0;
+      const rawTargetQty = colMatch ? (parseFloat(colMatch[1].replace(/,/g, '')) || 0) : 0;
+      const targetQty = totalDeducted > 0 ? Math.min(rawTargetQty, totalDeducted) : 0;
 
       if (totalDeducted > targetQty) {
         const consumed = totalDeducted - targetQty;
@@ -10860,7 +10911,6 @@
   function generateAppReport() {
     const container = document.getElementById('report-preview-content');
     if (!container) return;
-    populateReportMedicineDatalist();
 
     const reportType = (document.getElementById('report-type-select') || {}).value || 'INVENTORY_VALUATION';
     const sourceFilter = (document.getElementById('report-source-filter') || {}).value || 'ALL';
@@ -10880,6 +10930,8 @@
       EXPIRY_RISK: 'Critical & Near-Term Expiry Risk Report (FEFO)',
       OUT_OF_STOCK: 'Out-of-Stock (0 Qty) Replenishment Report',
       AUDIT_LOG: 'Stock-Out & File Injection Audit Report',
+      WARD_CONSUMPTION: 'Ward / Department Consumption Report',
+      DISP_CONSUMPTION: 'Dispensing Consumption Report (DISP + CONS)',
       PENDING_COUNT: 'Pending Physical Count Verification Report'
     };
 
@@ -11026,6 +11078,110 @@
           ` : ''}
         </table>
       `;
+    } else if (reportType === 'DISP_CONSUMPTION') {
+      const div = String((state && state.division) || 'DISPENSING').toUpperCase();
+      let savedDisp = [];
+      try {
+        savedDisp = JSON.parse(localStorage.getItem(`armmc_disp_consumption_${div}`) || '[]');
+        if (savedDisp.length === 0 && div !== 'DISPENSING') {
+          savedDisp = JSON.parse(localStorage.getItem('armmc_disp_consumption_DISPENSING') || '[]');
+        }
+      } catch (e) {
+        savedDisp = [];
+      }
+
+      let dispRows = savedDisp.slice();
+      if (sourceFilter !== 'ALL') {
+        dispRows = dispRows.filter(r => getProcurementCategory(r.itemCode, r.itemDesc) === sourceFilter);
+      }
+      if (medQuery) {
+        dispRows = dispRows.filter(r =>
+          String(r.itemCode || '').toLowerCase().includes(medQuery) ||
+          String(r.itemDesc || '').toLowerCase().includes(medQuery)
+        );
+      }
+      if (dateFrom) {
+        dispRows = dispRows.filter(r => String(r.dateOut || '').slice(0, 10) >= dateFrom);
+      }
+      if (dateTo) {
+        dispRows = dispRows.filter(r => String(r.dateOut || '').slice(0, 10) <= dateTo);
+      }
+
+      const totDisp = dispRows.reduce((s, r) => s + (Number(r.dispQty) || 0), 0);
+      const totCons = dispRows.reduce((s, r) => s + (Number(r.consQty) || 0), 0);
+      const totAll = dispRows.reduce((s, r) => s + (Number(r.totalQty) || 0), 0);
+
+      const formatLongDateD = (isoStr) => {
+        const m = String(isoStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (!m) return '';
+        const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+        return isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      };
+      const dDates = new Set();
+      dispRows.forEach(r => {
+        if (r.sourceFile) {
+          const fnD = extractReportDateFromFilename(r.sourceFile);
+          if (fnD && fnD.dateStr) { dDates.add(fnD.dateStr); return; }
+        }
+        const ds = String(r.dateOut || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(ds)) dDates.add(ds);
+      });
+      const sortedDDates = Array.from(dDates).sort();
+      if (sortedDDates.length === 1) {
+        const pretty = formatLongDateD(sortedDDates[0]);
+        if (pretty) reportCenterBannerHtml = `<div style="text-align:center; padding:6px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; font-weight:700; font-size:13px; white-space:nowrap;">📅 Consumption for ${escapeHtml(pretty)}</div>`;
+      } else if (sortedDDates.length > 1) {
+        const p1 = formatLongDateD(sortedDDates[0]);
+        const p2 = formatLongDateD(sortedDDates[sortedDDates.length - 1]);
+        if (p1 && p2) reportCenterBannerHtml = `<div style="text-align:center; padding:6px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; font-weight:700; font-size:12.5px; white-space:nowrap;">📅 Consumption for ${escapeHtml(p1)} – ${escapeHtml(p2)}</div>`;
+      }
+
+      kpiHtml = `
+        <div class="report-kpi-box"><div class="report-kpi-label">Dispensed Items</div><div class="report-kpi-val">${dispRows.length.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">DISP + CONS Total</div><div class="report-kpi-val">${totAll.toLocaleString()}</div></div>
+        <div class="report-kpi-box"><div class="report-kpi-label">Source Filter</div><div class="report-kpi-val">${escapeHtml(sourceFilter)}</div></div>
+      `;
+
+      const rowsHtml = dispRows.length === 0
+        ? '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">No Dispensing (DISP + CONS) consumption records found. Upload &amp; apply Item_Consumption_Report_cons + disp first.</td></tr>'
+        : dispRows.slice(0, 500).map(r => `
+          <tr>
+            <td style="white-space:nowrap;">${escapeHtml(r.dateOut)}</td>
+            <td style="font-family:monospace; font-weight:600;">${escapeHtml(r.itemCode)}</td>
+            <td>${escapeHtml(r.itemDesc)}</td>
+            <td style="text-align:right; font-weight:600; color:#15803d;">${Number(r.dispQty || 0).toLocaleString()}</td>
+            <td style="text-align:right; font-weight:600; color:#1d4ed8;">${Number(r.consQty || 0).toLocaleString()}</td>
+            <td style="text-align:right; font-weight:700; color:#dc2626;">${Number(r.totalQty || 0).toLocaleString()}</td>
+          </tr>
+        `).join('');
+
+      tableHtml = `
+        <table class="report-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Item Code</th>
+              <th>Generic Description</th>
+              <th style="text-align:right;">DISP Qty</th>
+              <th style="text-align:right;">CONS Qty</th>
+              <th style="text-align:right;">Total Consumed</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          ${dispRows.length > 0 ? `
+          <tfoot>
+            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
+              <td colspan="3" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
+                TOTAL ALL CONSUMED ITEMS
+              </td>
+              <td style="text-align:right; font-weight:800; color:#15803d; padding:10px 12px; font-size:13px;">${totDisp.toLocaleString()}</td>
+              <td style="text-align:right; font-weight:800; color:#1d4ed8; padding:10px 12px; font-size:13px;">${totCons.toLocaleString()}</td>
+              <td style="text-align:right; font-weight:800; color:#dc2626; padding:10px 12px; font-size:14px;">${totAll.toLocaleString()}</td>
+            </tr>
+          </tfoot>
+          ` : ''}
+        </table>
+      `;
     } else if (reportType === 'AUDIT_LOG') {
       let logs = (state.logs || []).slice();
       if (sourceFilter !== 'ALL') {
@@ -11079,18 +11235,6 @@
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
-          ${wardRows.length > 0 ? `
-          <tfoot>
-            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
-              <td colspan="5" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
-                TOTAL ALL ISSUED ITEMS
-              </td>
-              <td style="text-align:right; font-weight:800; color:#dc2626; padding:10px 12px; font-size:14px;">
-                ${totalConsumed.toLocaleString()}
-              </td>
-            </tr>
-          </tfoot>
-          ` : ''}
         </table>
       `;
     } else {
@@ -11155,18 +11299,6 @@
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
-          ${wardRows.length > 0 ? `
-          <tfoot>
-            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
-              <td colspan="5" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
-                TOTAL ALL ISSUED ITEMS
-              </td>
-              <td style="text-align:right; font-weight:800; color:#dc2626; padding:10px 12px; font-size:14px;">
-                ${totalConsumed.toLocaleString()}
-              </td>
-            </tr>
-          </tfoot>
-          ` : ''}
         </table>
       `;
     }
