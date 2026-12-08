@@ -507,6 +507,10 @@
                 <span style="font-size:11px; color:#64748b;">🏥 To Pharm Storage</span>
                 <div id="stat-inj-whse-storage" style="font-size:16px; font-weight:700; color:#7c3aed;">0</div>
               </div>
+              <div id="stat-inj-whse-pharmacy-wrap" style="display:none;">
+                <span style="font-size:11px; color:#64748b;">💊 To Pharmacy</span>
+                <div id="stat-inj-whse-pharmacy" style="font-size:16px; font-weight:700; color:#15803d;">0</div>
+              </div>
               <div id="stat-inj-whse-wards-wrap" style="display:none;">
                 <span style="font-size:11px; color:#64748b;">🛏️ To Wards &amp; Depts</span>
                 <div id="stat-inj-whse-wards" style="font-size:16px; font-weight:700; color:#0284c7;">0</div>
@@ -537,6 +541,7 @@
             <div class="inj-dest-filter-pills" id="inj-dest-filter-pills">
               <button type="button" class="source-pill active" data-dest="ALL" onclick="setInjectionDestFilter('ALL', event)">All Items</button>
               <button type="button" class="source-pill" data-dest="STORAGE" onclick="setInjectionDestFilter('STORAGE', event)">🏥 To Storage</button>
+              <button type="button" class="source-pill" data-dest="PHARMACY" onclick="setInjectionDestFilter('PHARMACY', event)">💊 To Pharmacy</button>
               <button type="button" class="source-pill" data-dest="WARDS" onclick="setInjectionDestFilter('WARDS', event)">🛏️ To Wards &amp; Depts</button>
               <button type="button" class="source-pill" data-dest="ISSUES" onclick="setInjectionDestFilter('ISSUES', event)">⚠️ Shortages / Unmapped</button>
             </div>
@@ -551,7 +556,7 @@
                 <tr>
                   <th style="width:110px;">Item Code</th>
                   <th>Medicine Description</th>
-                  <th style="width:220px;">Issued To (Destination Breakdown)</th>
+                  <th style="width:340px; min-width:300px;">Issued To (Destination Breakdown)</th>
                   <th style="width:110px; text-align:right;">Total Injected</th>
                   <th style="width:100px; text-align:right;">Current Stock</th>
                   <th>Cascading FEFO Deduction Plan (Per Batch)</th>

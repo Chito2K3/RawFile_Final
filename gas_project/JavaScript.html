@@ -3574,21 +3574,23 @@
 
     const isMetadataHeader = (h) => {
       if (!h) return true;
-      return h === 'NO' || h === 'NO.' || h === '#' ||
-        h.includes('ITEM CODE') || h.includes('DCI CODE') || h === 'CODE' ||
-        h.includes('DESCRIPTION') || h.includes('MEDICINE') || h.includes('GENERIC') ||
-        h.includes('BRAND') || h === 'UOM' || h === 'UNIT' || h.includes('UNIT OF MEASURE') ||
-        h.includes('PRICE') || h.includes('COST') || h.includes('AMOUNT') ||
-        h.includes('BALANCE') || h.includes('BEGINNING') || h.includes('ENDING') ||
-        h.includes('EXPIRY') || h.includes('EXP DATE') || h.includes('EXPIRATION') || h.includes('BATCH') || h.includes('LOT') ||
-        h === 'TOTAL' || h === 'GRAND TOTAL' || h.includes('TOTAL ISSUANCE') ||
-        h.includes('TOTAL QTY') || h.includes('TOTAL QUANTITY');
+      const norm = String(h).trim().replace(/\s+/g, ' ').toUpperCase();
+      return norm === 'NO' || norm === 'NO.' || norm === '#' ||
+        norm.includes('ITEM CODE') || norm === 'ITEMCODE' || norm.includes('DCI CODE') || norm === 'CODE' ||
+        norm.includes('DESCRIPTION') || norm === 'MEDICINE' || norm === 'MEDICINES' || norm === 'MEDICINE NAME' ||
+        norm === 'GENERIC' || norm === 'GENERIC NAME' ||
+        norm.includes('BRAND') || norm === 'UOM' || norm === 'UNIT' || norm.includes('UNIT OF MEASURE') ||
+        norm.includes('PRICE') || norm.includes('COST') || norm.includes('AMOUNT') ||
+        norm.includes('BALANCE') || norm.includes('BEGINNING') || norm.includes('ENDING') ||
+        norm.includes('EXPIRY') || norm.includes('EXP DATE') || norm.includes('EXPIRATION') || norm.includes('BATCH') || norm.includes('LOT') ||
+        norm === 'TOTAL' || norm === 'GRAND TOTAL' || norm.includes('TOTAL ISSUANCE') ||
+        norm.includes('TOTAL QTY') || norm.includes('TOTAL QUANTITY') || norm === 'TOTALCONSUMPTION' || norm === 'TOTAL CONSUMPTION';
     };
 
     const deptColumns = [];
     for (let c = 0; c < headerRow.length; c++) {
       if (c === codeCol || c === descCol) continue;
-      const h = headerRow[c];
+      const h = String(headerRow[c] || '').trim().replace(/\s+/g, ' ');
       if (!isMetadataHeader(h)) {
         deptColumns.push({ idx: c, name: h });
       }
@@ -3646,12 +3648,29 @@
       deductCol = headerRow.length - 1;
     }
 
+    // Sweeping Matrix Cleaner: remove empty / 0-only department columns before summing
+    let activeDeptColumns = deptColumns;
+    if (isWideMatrix && deptColumns.length > 0) {
+      const colHasPositive = new Array(deptColumns.length).fill(false);
+      for (let i = headerIdx + 1; i < lines.length; i++) {
+        const row = parseCsvRow(lines[i]);
+        const codeUpper = (row[codeCol] || '').trim().toUpperCase();
+        if (!codeUpper || codeUpper === 'ITEM CODE' || codeUpper === 'ITEMCODE' || codeUpper === 'TOTAL' || codeUpper === 'GRAND TOTAL') continue;
+        for (let d = 0; d < deptColumns.length; d++) {
+          if (colHasPositive[d]) continue;
+          const val = parseFloat(String(row[deptColumns[d].idx] || '0').replace(/[^0-9.-]/g, '')) || 0;
+          if (val > 0) colHasPositive[d] = true;
+        }
+      }
+      activeDeptColumns = deptColumns.filter((_, d) => colHasPositive[d]);
+    }
+
     const records = [];
     for (let i = headerIdx + 1; i < lines.length; i++) {
       const row = parseCsvRow(lines[i]);
       const code = (row[codeCol] || '').trim();
       const codeUpper = code.toUpperCase();
-      if (!code || codeUpper === 'ITEM CODE' || codeUpper === 'TOTAL' || codeUpper === 'GRAND TOTAL') continue;
+      if (!code || codeUpper === 'ITEM CODE' || codeUpper === 'ITEMCODE' || codeUpper === 'TOTAL' || codeUpper === 'GRAND TOTAL') continue;
 
       const desc = descCol !== -1 ? (row[descCol] || '').trim() : '';
 
@@ -3662,15 +3681,15 @@
         let wardsQty = 0;
         const recipients = [];
 
-        for (let d = 0; d < deptColumns.length; d++) {
-          const dc = deptColumns[d];
+        for (let d = 0; d < activeDeptColumns.length; d++) {
+          const dc = activeDeptColumns[d];
           const val = parseFloat(String(row[dc.idx] || '0').replace(/[^0-9.-]/g, '')) || 0;
           if (val <= 0) continue;
           rowSum += val;
           recipients.push({ dept: dc.name, qty: val });
           if (dc.name.includes('PHARMACY STORAGE') || dc.name === 'STORAGE') {
             storageQty += val;
-          } else if (dc.name.includes('DISPENSING') || dc.name.includes('OPD PHARMACY') || dc.name.includes('ER PHARMACY')) {
+          } else if (dc.name === 'PHARMACY' || dc.name.includes('DISPENSING') || dc.name.includes('OPD PHARMACY') || dc.name.includes('ER PHARMACY')) {
             dispensingQty += val;
           } else {
             wardsQty += val;
@@ -3821,12 +3840,11 @@
         const recipients = Object.keys(a.recipientsMap)
           .map(dept => ({ dept, qty: a.recipientsMap[dept] }))
           .sort((x, y) => y.qty - x.qty);
-        const topRecipients = recipients.slice(0, 3).map(rc => `${rc.dept} (${rc.qty.toLocaleString()})`);
-        if (recipients.length > 3) topRecipients.push(`+${recipients.length - 3} more`);
+        const allRecipients = recipients.map(rc => `${rc.dept} (${rc.qty.toLocaleString()})`);
         return {
           ...a,
           recipients,
-          recipientSummary: topRecipients.join(', ')
+          recipientSummary: allRecipients.join(', ')
         };
       });
 
@@ -3882,6 +3900,7 @@
     const previewList = [];
     let totalDeductUnits = 0;
     let whseStorageUnits = 0;
+    let whsePharmacyUnits = 0;
     let whseWardsUnits = 0;
     let matchedCount = 0;
     let batchesImpactedCount = 0;
@@ -3918,6 +3937,7 @@
 
       totalDeductUnits += neededQty;
       whseStorageUnits += (rec.storageQty || 0);
+      whsePharmacyUnits += (rec.dispensingQty || 0);
       whseWardsUnits += (rec.wardsQty || 0);
 
       // 4-tier procurement-safe matching
@@ -4116,6 +4136,13 @@
       whseStorageEl.textContent = whseStorageUnits.toLocaleString();
     }
 
+    const whsePharmacyWrap = document.getElementById('stat-inj-whse-pharmacy-wrap');
+    const whsePharmacyEl = document.getElementById('stat-inj-whse-pharmacy');
+    if (whsePharmacyWrap && whsePharmacyEl) {
+      whsePharmacyWrap.style.display = whsePharmacyUnits > 0 ? 'block' : 'none';
+      whsePharmacyEl.textContent = whsePharmacyUnits.toLocaleString();
+    }
+
     const whseWardsWrap = document.getElementById('stat-inj-whse-wards-wrap');
     const whseWardsEl = document.getElementById('stat-inj-whse-wards');
     if (whseWardsWrap && whseWardsEl) {
@@ -4151,6 +4178,7 @@
 
     const filtered = (items || []).filter(item => {
       if (destFilter === 'STORAGE' && !(item.storageQty > 0)) return false;
+      if (destFilter === 'PHARMACY' && !(item.dispensingQty > 0)) return false;
       if (destFilter === 'WARDS' && !(item.wardsQty > 0)) return false;
       if (destFilter === 'ISSUES' && item.status === 'READY') return false;
       if (!query) return true;
@@ -4177,19 +4205,16 @@
     toRender.forEach(item => {
       const tr = document.createElement('tr');
 
-      // Build source / destination breakdown badges
+      // Build source / destination breakdown badges (show ALL recipients — no +N more truncation)
       const srcBadges = [];
       if (item.recipients && item.recipients.length > 0) {
-        item.recipients.slice(0, 3).forEach(rc => {
+        item.recipients.forEach(rc => {
           const isPharmStorage = rc.dept.includes('PHARMACY STORAGE') || rc.dept === 'STORAGE';
-          const badgeCls = isPharmStorage ? 'source-badge-storage' : 'source-badge-ward';
-          const icon = isPharmStorage ? '🏥 ' : '🛏️ ';
+          const isPharmacy = !isPharmStorage && (rc.dept === 'PHARMACY' || rc.dept.includes('DISPENSING') || rc.dept.includes('OPD PHARMACY') || rc.dept.includes('ER PHARMACY'));
+          const badgeCls = isPharmStorage ? 'source-badge-storage' : (isPharmacy ? 'source-badge-disp' : 'source-badge-ward');
+          const icon = isPharmStorage ? '🏥 ' : (isPharmacy ? '💊 ' : '🛏️ ');
           srcBadges.push(`<span class="source-badge ${badgeCls}">${icon}${escapeHtml(rc.dept)}: ${rc.qty.toLocaleString()}</span>`);
         });
-        if (item.recipients.length > 3) {
-          const restTitle = item.recipients.slice(3).map(rc => `${rc.dept}: ${rc.qty.toLocaleString()}`).join(' | ');
-          srcBadges.push(`<span class="source-badge source-badge-more" title="${escapeHtml(restTitle)}">+${item.recipients.length - 3} more</span>`);
-        }
       } else {
         if (item.consumptionQty > 0) {
           srcBadges.push(`<span class="source-badge source-badge-cons">Cons: ${item.consumptionQty.toLocaleString()}</span>`);
@@ -4285,6 +4310,8 @@
     if (zeroBanner) zeroBanner.style.display = 'none';
     const whseStorageWrap = document.getElementById('stat-inj-whse-storage-wrap');
     if (whseStorageWrap) whseStorageWrap.style.display = 'none';
+    const whsePharmacyWrap = document.getElementById('stat-inj-whse-pharmacy-wrap');
+    if (whsePharmacyWrap) whsePharmacyWrap.style.display = 'none';
     const whseWardsWrap = document.getElementById('stat-inj-whse-wards-wrap');
     if (whseWardsWrap) whseWardsWrap.style.display = 'none';
 
@@ -4550,17 +4577,21 @@
       const existing = JSON.parse(localStorage.getItem(storageKey) || '[]');
       const txDate = (payload && payload.transactionDate) || new Date().toISOString().slice(0, 10);
       const srcFile = (injState && injState.sourceFileName) || 'Injected File';
-      const items = (injState && (injState.parsedRecords || injState.previewItems)) || [];
+      const items = (injState && (injState.previewItems && injState.previewItems.length > 0 ? injState.previewItems : injState.parsedRecords)) || [];
       const newEntries = [];
+      const seenNew = new Set(existing.map(e => `${String(e.dateOut || '').slice(0, 10)}|${String(e.itemCode || '').toUpperCase()}|${String(e.ward || '').trim().toUpperCase()}`));
 
       items.forEach(item => {
-        const breakdowns = item.destBreakdown || item.wardBreakdown || item.destinations || item.departments || item.sources || [];
+        const breakdowns = item.recipients || item.destBreakdown || item.wardBreakdown || item.destinations || item.departments || item.sources || [];
         if (Array.isArray(breakdowns)) {
           breakdowns.forEach(b => {
             const wName = String(b.name || b.ward || b.dept || b.dest || b.department || b.destination || '').trim();
             const wQty = parseFloat(b.qty || b.amount || b.value || 0) || 0;
             const upperW = wName.toUpperCase();
             if (wQty > 0 && upperW && upperW !== 'PHARMACY' && upperW !== 'PHARMACY STORAGE') {
+              const dKey = `${String(txDate).slice(0, 10)}|${String(item.itemCode || '').toUpperCase()}|${upperW}`;
+              if (seenNew.has(dKey)) return;
+              seenNew.add(dKey);
               newEntries.push({
                 dateOut: txDate,
                 itemCode: item.itemCode || '',
@@ -5576,6 +5607,7 @@
     const reportTitle = titlesMap[reportType] || 'Pharmacy Inventory Report';
     let kpiHtml = '';
     let tableHtml = '';
+    let reportCenterBannerHtml = '';
 
     if (reportType === 'WARD_CONSUMPTION') {
       const div = String((state && state.division) || 'WAREHOUSE').toUpperCase();
@@ -5592,10 +5624,9 @@
         (state.logs || []).forEach(l => {
           const rem = String(l.remarks || '');
           if (!rem.includes('File Injection:') || rem.toUpperCase().includes('REVERTED')) return;
-          const idMatch = rem.match(/\[(INJ-\d{8}-\d{6})\]/);
-          const injKey = idMatch ? idMatch[1] : String(l.timestamp || l.dateOut || '');
-          const arrowIdx = rem.indexOf('->');
-          const startIdx = arrowIdx !== -1 ? arrowIdx + 2 : rem.indexOf('(');
+          const dOut = l.dateOut || String(l.timestamp || '').slice(0, 10);
+          const arrowIdx = rem.indexOf('→') !== -1 ? rem.indexOf('→') + 1 : (rem.indexOf('->') !== -1 ? rem.indexOf('->') + 2 : -1);
+          const startIdx = arrowIdx !== -1 ? arrowIdx : rem.indexOf('(');
           if (startIdx === -1) return;
           const slice = rem.slice(startIdx);
           const matches = slice.matchAll(/([A-Za-z0-9\s\-\/&\.]+?)\s*\(([0-9,]+(?:\.[0-9]+)?)\)/g);
@@ -5604,11 +5635,11 @@
             const wardQty = parseFloat(m[2].replace(/,/g, '')) || 0;
             const upperW = wardName.toUpperCase();
             if (wardQty > 0 && upperW && upperW !== 'PHARMACY' && upperW !== 'PHARMACY STORAGE') {
-              const dedupKey = `${injKey}|${String(l.itemCode || '').toUpperCase()}|${upperW}`;
+              const dedupKey = `${String(dOut).slice(0, 10)}|${String(l.itemCode || '').toUpperCase()}|${upperW}`;
               if (seenKeys.has(dedupKey)) continue;
               seenKeys.add(dedupKey);
               wardRows.push({
-                dateOut: l.dateOut || String(l.timestamp || '').slice(0, 10),
+                dateOut: dOut,
                 itemCode: l.itemCode || '',
                 itemDesc: l.itemDesc || '',
                 ward: wardName,
@@ -5636,6 +5667,40 @@
       }
 
       const totalConsumed = wardRows.reduce((s, r) => s + r.qty, 0);
+
+      // Detect report date from injected filename (e.g. ..._12062026.csv -> December 6, 2026) or row dateOut
+      const formatLongDate = (isoStr) => {
+        const m = String(isoStr || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (!m) return '';
+        const dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+        return isNaN(dt.getTime()) ? '' : dt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+      };
+      const detectedDates = new Set();
+      wardRows.forEach(r => {
+        if (r.sourceFile) {
+          const fnDate = extractReportDateFromFilename(r.sourceFile);
+          if (fnDate && fnDate.dateStr) {
+            detectedDates.add(fnDate.dateStr);
+            return;
+          }
+        }
+        const dStr = String(r.dateOut || '').slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dStr)) detectedDates.add(dStr);
+      });
+      const sortedDates = Array.from(detectedDates).sort();
+      if (sortedDates.length === 1) {
+        const pretty = formatLongDate(sortedDates[0]);
+        if (pretty) {
+          reportCenterBannerHtml = `<div style="text-align:center; padding:6px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; font-weight:700; font-size:13px; white-space:nowrap;">📅 Consumption for ${escapeHtml(pretty)}</div>`;
+        }
+      } else if (sortedDates.length > 1) {
+        const prettyStart = formatLongDate(sortedDates[0]);
+        const prettyEnd = formatLongDate(sortedDates[sortedDates.length - 1]);
+        if (prettyStart && prettyEnd) {
+          reportCenterBannerHtml = `<div style="text-align:center; padding:6px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; color:#1e40af; font-weight:700; font-size:12.5px; white-space:nowrap;">📅 Consumption for ${escapeHtml(prettyStart)} – ${escapeHtml(prettyEnd)}</div>`;
+        }
+      }
+
       kpiHtml = `
         <div class="report-kpi-box"><div class="report-kpi-label">Ward Consumption Entries</div><div class="report-kpi-val">${wardRows.length.toLocaleString()}</div></div>
         <div class="report-kpi-box"><div class="report-kpi-label">Total Consumed Units</div><div class="report-kpi-val">${totalConsumed.toLocaleString()}</div></div>
@@ -5662,12 +5727,24 @@
               <th>Date</th>
               <th>Item Code</th>
               <th>Generic Description</th>
-              <th>Ward / Department</th>
+              <th style="min-width:240px;">Ward / Department</th>
               <th>UOM</th>
               <th style="text-align:right;">Consumed Qty</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
+          ${wardRows.length > 0 ? `
+          <tfoot>
+            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
+              <td colspan="5" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
+                TOTAL ALL ISSUED ITEMS
+              </td>
+              <td style="text-align:right; font-weight:800; color:#dc2626; padding:10px 12px; font-size:14px;">
+                ${totalConsumed.toLocaleString()}
+              </td>
+            </tr>
+          </tfoot>
+          ` : ''}
         </table>
       `;
     } else if (reportType === 'AUDIT_LOG') {
@@ -5723,6 +5800,18 @@
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
+          ${wardRows.length > 0 ? `
+          <tfoot>
+            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
+              <td colspan="5" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
+                TOTAL ALL ISSUED ITEMS
+              </td>
+              <td style="text-align:right; font-weight:800; color:#dc2626; padding:10px 12px; font-size:14px;">
+                ${totalConsumed.toLocaleString()}
+              </td>
+            </tr>
+          </tfoot>
+          ` : ''}
         </table>
       `;
     } else {
@@ -5787,6 +5876,18 @@
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
+          ${wardRows.length > 0 ? `
+          <tfoot>
+            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
+              <td colspan="5" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
+                TOTAL ALL ISSUED ITEMS
+              </td>
+              <td style="text-align:right; font-weight:800; color:#dc2626; padding:10px 12px; font-size:14px;">
+                ${totalConsumed.toLocaleString()}
+              </td>
+            </tr>
+          </tfoot>
+          ` : ''}
         </table>
       `;
     }
@@ -5803,6 +5904,7 @@
             Source: <strong>${escapeHtml(sourceFilter)}</strong>${medQuery ? ` &nbsp;|&nbsp; Filter: <strong>${escapeHtml(medQuery.toUpperCase())}</strong>` : ''}
           </div>
         </div>
+        ${reportCenterBannerHtml}
         <div style="text-align:right; font-size:11px; color:#475569;">
           <div><strong>Generated:</strong></div>
           <div>${escapeHtml(nowStr)}</div>
