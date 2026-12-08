@@ -455,7 +455,7 @@ function getInventorySheetInfo(targetGid) {
     values = sheet.getDataRange().getValues();
     headerRow = values[0];
   }
-  let colCode = -1, colDesc = -1, colBrand = -1, colUom = -1, colQty = -1, colExp = -1, colPrice = -1, colDateOut = -1, colBatchId = -1;
+  let colCode = -1, colDesc = -1, colBrand = -1, colUom = -1, colQty = -1, colExp = -1, colPrice = -1, colDateOut = -1, colBatchId = -1, colRemarks = -1;
 
   for (let j = 0; j < headerRow.length; j++) {
     const h = String(headerRow[j]).trim().toUpperCase();
@@ -468,6 +468,7 @@ function getInventorySheetInfo(targetGid) {
     if (colPrice === -1 && (h.includes('PRICE') || h.includes('COST') || h.includes('ACQUISITION'))) colPrice = j;
     if (colDateOut === -1 && (h.includes('DATE OUT') || h.includes('DATE_OUT') || h.includes('OUT DATE') || h.includes('DISPENSED DATE'))) colDateOut = j;
     if (colBatchId === -1 && (h.includes('BATCH ID') || h.includes('BATCH_ID') || h === 'UID' || h.includes('UNIQUE ID'))) colBatchId = j;
+    if (colRemarks === -1 && (h === 'REMARKS' || h === 'REMARK' || h.includes('REMARKS'))) colRemarks = j;
   }
 
   // Fallbacks if columns are not explicitly labeled
@@ -506,7 +507,8 @@ function getInventorySheetInfo(targetGid) {
     colExp: colExp,
     colPrice: colPrice,
     colDateOut: colDateOut,
-    colBatchId: colBatchId
+    colBatchId: colBatchId,
+    colRemarks: colRemarks
   };
 }
 
@@ -813,14 +815,20 @@ function getInventoryData(divisionOverride) {
 
       const isDonation = code.startsWith('DMDON') || code.startsWith('DMCSP');
 
-      // Format Date Out cleanly (YYYY-MM-DD)
+      // Format Date Out cleanly (YYYY-MM-DD) & separate Remarks
       let dateOutStr = '';
+      let remarksStr = (info.colRemarks !== -1 && row[info.colRemarks]) ? String(row[info.colRemarks]).trim() : '';
       if (info.colDateOut !== -1 && row[info.colDateOut]) {
         const rawDateOut = row[info.colDateOut];
         if (rawDateOut instanceof Date) {
           dateOutStr = Utilities.formatDate(rawDateOut, ssTz, 'yyyy-MM-dd');
         } else {
-          dateOutStr = String(rawDateOut).trim();
+          const sOut = String(rawDateOut).trim();
+          if (sOut.startsWith('📦 From') || /^From\s+(Warehouse|Storage)/i.test(sOut)) {
+            if (!remarksStr) remarksStr = sOut;
+          } else {
+            dateOutStr = sOut;
+          }
         }
       }
 
@@ -845,6 +853,7 @@ function getInventoryData(divisionOverride) {
         expStatus: expStatus,
         acquisitionPrice: cleanPrice,
         dateOut: dateOutStr,
+        remarks: remarksStr,
         isDonation: isDonation,
         isZeroStock: cleanQty <= 0
       });
@@ -3910,7 +3919,7 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
       return { success: false, error: `Could not find an inventory sheet in ${divKey} spreadsheet.` };
     }
 
-    const lastCol = targetSheet.getLastColumn();
+    let lastCol = targetSheet.getLastColumn();
     const lastRow = targetSheet.getLastRow();
     if (lastCol < 2 || lastRow < 1) {
       return { success: false, error: `Target sheet "${targetSheet.getName()}" has no header row.` };
@@ -3935,6 +3944,12 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
     const colSource = findCol(['SOURCE', 'FUND SOURCE']);
     const colBatch = findCol(['BATCH ID', 'BATCH', 'LOT NO', 'LOT']);
     const colDateOut = findCol(['DATE OUT']);
+    let colRemarks = findCol(['REMARKS', 'REMARK']);
+    if (colRemarks === -1) {
+      colRemarks = lastCol;
+      lastCol = lastCol + 1;
+      targetSheet.getRange(1, lastCol).setValue('REMARKS').setFontWeight('bold').setHorizontalAlignment('center').setBackground('#f3f4f6');
+    }
 
     if (colCode === -1 || colQty === -1) {
       return { success: false, error: `Target sheet "${targetSheet.getName()}" is missing ITEM CODE or QTY column.` };
@@ -3994,7 +4009,7 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
         if (colPrice !== -1) newRow[colPrice] = t.price || '';
         if (colSource !== -1) newRow[colSource] = t.source || 'Regular';
         if (colBatch !== -1) newRow[colBatch] = t.batchNo || t.batchId || '';
-        if (colDateOut !== -1) newRow[colDateOut] = (divKey === 'STORAGE') ? '📦 From Warehouse' : '📦 From Storage';
+        if (colRemarks !== -1) newRow[colRemarks] = (divKey === 'STORAGE') ? '📦 From Warehouse' : '📦 From Storage';
         rowsToAppend.push(newRow);
         addedCount++;
       }

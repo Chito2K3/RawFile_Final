@@ -1036,7 +1036,9 @@
     const newPrice = parseFloat(document.getElementById('edit-price').value) || 0;
 
     if (!newBrand) {
-      showToast("Brand Name is required.", "error");
+      const editBrandEl = document.getElementById('edit-brand');
+      if (editBrandEl) editBrandEl.focus();
+      showToast('Brand Name is required. Type "NA" if not available.', "error");
       return;
     }
 
@@ -1573,7 +1575,9 @@
     }
 
     if (!brand) {
-      showToast("Brand Name is required for every batch delivery.", "error");
+      const addBrandEl = document.getElementById('add-brand');
+      if (addBrandEl) addBrandEl.focus();
+      showToast('Brand Name is required. Type "NA" if not available.', "error");
       return;
     }
 
@@ -3289,6 +3293,11 @@
 
     rowElements.forEach((el, idx) => {
       const brand = (el.querySelector('.verify-brand').value || '').trim();
+      if (!brand) {
+        hasError = true;
+        errorMsg = `Batch #${idx + 1}: Brand Name is required. Type "NA" if not available.`;
+        return;
+      }
       const uom = el.querySelector('.verify-uom').value;
       const qtyStr = el.querySelector('.verify-qty').value;
       const expDate = (el.querySelector('.verify-exp').value || '').trim();
@@ -5577,6 +5586,98 @@
     if (el) el.value = '';
     generateAppReport();
   }
+
+  function onReportSourceFilterChange() {
+    const src = (document.getElementById('report-source-filter') || {}).value || 'ALL';
+    const medInput = document.getElementById('report-medicine-filter');
+    if (medInput && medInput.value.trim() && src !== 'ALL') {
+      const q = medInput.value.trim().toLowerCase();
+      const pool = (state.masterCatalog && state.masterCatalog.length > 0) ? state.masterCatalog : (state.rawItems || []);
+      const stillMatches = pool.some(it => {
+        const c = String(it.code || it.itemCode || '');
+        const d = String(it.desc || it.itemDesc || '');
+        return getProcurementCategory(c, d) === src && (c.toLowerCase().includes(q) || d.toLowerCase().includes(q));
+      });
+      if (!stillMatches) medInput.value = '';
+    }
+    const dd = document.getElementById('report-medicine-dropdown');
+    if (dd && dd.style.display !== 'none') renderReportMedDropdown();
+    generateAppReport();
+  }
+
+  function openReportMedDropdown() {
+    renderReportMedDropdown();
+    const dd = document.getElementById('report-medicine-dropdown');
+    if (dd) dd.style.display = 'block';
+  }
+
+  function onReportMedInput() {
+    renderReportMedDropdown();
+    const dd = document.getElementById('report-medicine-dropdown');
+    if (dd) dd.style.display = 'block';
+    generateAppReport();
+  }
+
+  function renderReportMedDropdown() {
+    const dd = document.getElementById('report-medicine-dropdown');
+    const medInput = document.getElementById('report-medicine-filter');
+    if (!dd) return;
+
+    const src = (document.getElementById('report-source-filter') || {}).value || 'ALL';
+    const q = (medInput ? medInput.value : '').trim().toLowerCase();
+
+    const sourceList = (state.masterCatalog && state.masterCatalog.length > 0)
+      ? state.masterCatalog.map(m => ({ code: m.code || '', desc: m.desc || '' }))
+      : (state.rawItems || []).map(i => ({ code: i.itemCode || '', desc: i.itemDesc || '' }));
+
+    const seen = new Set();
+    const filtered = [];
+    for (let i = 0; i < sourceList.length; i++) {
+      const c = String(sourceList[i].code || '').trim();
+      const d = String(sourceList[i].desc || '').trim();
+      if (!c && !d) continue;
+      const key = c.toUpperCase() + '|' + d.toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const cat = getProcurementCategory(c, d);
+      if (src !== 'ALL' && cat !== src) continue;
+      if (q && !c.toLowerCase().includes(q) && !d.toLowerCase().includes(q)) continue;
+      filtered.push({ code: c, desc: d, cat });
+      if (filtered.length >= 80) break;
+    }
+
+    if (filtered.length === 0) {
+      dd.innerHTML = `<div style="padding:12px; text-align:center; font-size:12px; color:var(--text-secondary);">No matching ${src === 'ALL' ? '' : src + ' '}medicines found.</div>`;
+      return;
+    }
+
+    dd.innerHTML = filtered.map(it => `
+      <div class="report-med-opt" onmousedown="selectReportMedOption('${escapeHtml(it.code)}')">
+        <div class="report-med-opt-top">
+          <span class="report-med-opt-code">${escapeHtml(it.code)}</span>
+          ${getProcurementBadgeHtml(it.cat)}
+        </div>
+        <div class="report-med-opt-desc">${escapeHtml(it.desc)}</div>
+      </div>
+    `).join('');
+  }
+
+  function selectReportMedOption(code) {
+    const medInput = document.getElementById('report-medicine-filter');
+    const dd = document.getElementById('report-medicine-dropdown');
+    if (medInput) medInput.value = code || '';
+    if (dd) dd.style.display = 'none';
+    generateAppReport();
+  }
+
+  document.addEventListener('click', (e) => {
+    const dd = document.getElementById('report-medicine-dropdown');
+    const inp = document.getElementById('report-medicine-filter');
+    if (dd && dd.style.display !== 'none' && e.target !== inp && !dd.contains(e.target)) {
+      dd.style.display = 'none';
+    }
+  });
 
   function generateAppReport() {
     const container = document.getElementById('report-preview-content');

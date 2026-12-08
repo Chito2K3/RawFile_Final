@@ -3265,4 +3265,57 @@
       break-inside: avoid;
     }
   }
+  /* Theme-Matched Report Medicine Searchable Dropdown */
+  .report-med-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    min-width: 320px;
+    max-height: 320px;
+    overflow-y: auto;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: var(--shadow-lg);
+    z-index: 950;
+    padding: 4px;
+    font-family: var(--font-family);
+  }
+  .report-med-opt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--border-color);
+    transition: background-color 0.12s ease;
+  }
+  .report-med-opt:last-child {
+    border-bottom: none;
+  }
+  .report-med-opt:hover {
+    background: var(--bg-hover);
+  }
+  .report-med-opt-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .report-med-opt-code {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 12px;
+    color: var(--primary);
+  }
+  .report-med-opt-desc {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    line-height: 1.35;
+    white-space: normal;
+  }
 </style>
