@@ -615,7 +615,7 @@ function migrateSheetToOptionA() {
     // 5. Ensure Column F is EXP DATE with mmm-yy date format and upgrade existing text dates to true Date objects
     sheet.getRange(1, 6).setValue('EXP DATE').setFontWeight('bold').setHorizontalAlignment('center');
     if (maxRows > 1) {
-      sheet.getRange(2, 6, maxRows - 1, 1).setNumberFormat('mmm-yy').setHorizontalAlignment('center');
+      sheet.getRange(2, 6, maxRows - 1, 1).setNumberFormat('dd/MM/yyyy').setHorizontalAlignment('center');
       const ssTz = sheet.getParent().getSpreadsheetTimeZone();
       const expRange = sheet.getRange(2, 6, maxRows - 1, 1);
       const expValues = expRange.getValues();
@@ -1171,7 +1171,7 @@ function addNewMedicineOrBatch(payload) {
     if (expDateObj) {
       sheet.getRange(insertedRowIndex, info.colExp + 1)
         .setValue(expDateObj)
-        .setNumberFormat('mmm-yy')
+        .setNumberFormat('dd/MM/yyyy')
         .setHorizontalAlignment('center');
     } else {
       sheet.getRange(insertedRowIndex, info.colExp + 1)
@@ -1693,7 +1693,7 @@ function updateMedicineBatch(payload) {
     if (expDateObj) {
       sheet.getRange(targetRowIndex, info.colExp + 1)
         .setValue(expDateObj)
-        .setNumberFormat('mmm-yy')
+        .setNumberFormat('dd/MM/yyyy')
         .setHorizontalAlignment('center');
     } else {
       sheet.getRange(targetRowIndex, info.colExp + 1)
@@ -1710,6 +1710,36 @@ function updateMedicineBatch(payload) {
         .setHorizontalAlignment('right');
     }
 
+    // Audit log for manual edit
+    try {
+      const editorEmail = String(payload.editorEmail || '').trim() || Session.getActiveUser().getEmail() || 'Unknown User';
+      const editorRole = String(payload.editorRole || '').trim() || 'EDITOR';
+      const now = new Date();
+      logStockOutTransaction({
+        timestamp: now,
+        dateOut: Utilities.formatDate(now, ssTz, 'yyyy-MM-dd'),
+        itemCode: itemCode,
+        itemDesc: cleanDesc,
+        brandName: cleanBrand || 'Standard',
+        uom: cleanUom,
+        expDate: formattedExp,
+        unitPrice: cleanPrice,
+        qtyOut: 0,
+        previousQty: cleanQty,
+        remainingBalance: cleanQty,
+        remarks: `✏️ MANUAL EDIT by ${editorEmail} (${editorRole}): Qty=${cleanQty}, Brand=${cleanBrand || 'N/A'}, Exp=${formattedExp}, Price=₱${cleanPrice.toFixed(2)}`
+      });
+    } catch (logErr) {
+      Logger.log('Manual edit log warning: ' + logErr.message);
+    }
+
+    // Re-sort sheet alphabetically (Generic Description A-Z) and by FEFO (earliest expiry first)
+    try {
+      sortSheetAlphabeticalFEFO(sheet, info, ssTz);
+    } catch (sortErr) {
+      Logger.log('Sort after edit warning: ' + sortErr.message);
+    }
+
     return {
       success: true,
       message: `Updated [${itemCode}] at row ${targetRowIndex}: Brand: ${cleanBrand || 'N/A'}, Qty: ${cleanQty.toLocaleString()}, Expiry: ${formattedExp}, Price: ₱${cleanPrice.toFixed(2)}`
@@ -1718,6 +1748,79 @@ function updateMedicineBatch(payload) {
     return { success: false, error: err.message };
   } finally {
     lock.releaseLock();
+  }
+}
+
+/**
+ * Sorts inventory sheet rows (Row 2 downward) by Generic Description (A-Z), then FEFO (earliest expiry first).
+ */
+function sortSheetAlphabeticalFEFO(sheet, info, ssTz) {
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow <= 2 || lastCol < 1) return;
+  const range = sheet.getRange(2, 1, lastRow - 1, lastCol);
+  const values = range.getValues();
+  const colDesc = info.colDesc !== -1 ? info.colDesc : 1;
+  const colExp = info.colExp !== -1 ? info.colExp : 5;
+
+  const monthsMap = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+  const parseExpMs = (v) => {
+    if (v instanceof Date && !isNaN(v.getTime())) return v.getTime();
+    const s = String(v || '').trim();
+    if (!s || /no\s*expiry|pending/i.test(s)) return Number.MAX_SAFE_INTEGER;
+    const mMmm = s.match(/^([A-Za-z]{3})-(\d{2,4})$/);
+    if (mMmm) {
+      const m = monthsMap[mMmm[1].toLowerCase()];
+      const y = mMmm[2].length === 2 ? 2000 + parseInt(mMmm[2], 10) : parseInt(mMmm[2], 10);
+      if (m !== undefined) return new Date(y, m + 1, 0).getTime();
+    }
+    const mDmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (mDmy) return new Date(parseInt(mDmy[3], 10), parseInt(mDmy[2], 10) - 1, parseInt(mDmy[1], 10)).getTime();
+    const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (mIso) return new Date(parseInt(mIso[1], 10), parseInt(mIso[2], 10) - 1, parseInt(mIso[3], 10)).getTime();
+    const d = getExpiryDateObject(s, ssTz);
+    return d ? d.getTime() : Number.MAX_SAFE_INTEGER;
+  };
+
+  values.sort((a, b) => {
+    const descA = String(a[colDesc] || '').trim().toUpperCase();
+    const descB = String(b[colDesc] || '').trim().toUpperCase();
+    if (descA !== descB) return descA.localeCompare(descB);
+    return parseExpMs(a[colExp]) - parseExpMs(b[colExp]);
+  });
+
+  range.setValues(values);
+}
+
+/**
+ * Verifies if an email address is the Owner, Editor, or Viewer of the active Google Sheet.
+ */
+function verifyUserSheetAccess(email) {
+  try {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { success: false, error: 'Please enter a valid Google email address.' };
+    }
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const owner = ss.getOwner();
+    if (owner && String(owner.getEmail() || '').trim().toLowerCase() === cleanEmail) {
+      return { success: true, email: cleanEmail, role: 'OWNER' };
+    }
+    const editors = ss.getEditors() || [];
+    for (let i = 0; i < editors.length; i++) {
+      if (String(editors[i].getEmail() || '').trim().toLowerCase() === cleanEmail) {
+        return { success: true, email: cleanEmail, role: 'EDITOR' };
+      }
+    }
+    const viewers = ss.getViewers() || [];
+    for (let i = 0; i < viewers.length; i++) {
+      if (String(viewers[i].getEmail() || '').trim().toLowerCase() === cleanEmail) {
+        return { success: true, email: cleanEmail, role: 'VIEWER' };
+      }
+    }
+    return { success: false, error: `Access denied: "${cleanEmail}" is not shared on this Google Sheet.` };
+  } catch (err) {
+    return { success: false, error: 'Could not verify sheet permissions: ' + err.message };
   }
 }
 
@@ -2475,7 +2578,7 @@ function cleanAndConsolidateSheet() {
       // Re-apply Expiry format
       if (info.colExp !== -1) {
         sheet.getRange(2, info.colExp + 1, cleanRows.length, 1)
-          .setNumberFormat('mmm-yy')
+          .setNumberFormat('dd/MM/yyyy')
           .setHorizontalAlignment('center');
       }
 
@@ -3066,7 +3169,7 @@ function verifyAndSplitBatch(payload) {
     if (expObj1) {
       sheet.getRange(targetRowIndex, info.colExp + 1)
         .setValue(expObj1)
-        .setNumberFormat('mmm-yy')
+        .setNumberFormat('dd/MM/yyyy')
         .setHorizontalAlignment('center');
     } else {
       sheet.getRange(targetRowIndex, info.colExp + 1)

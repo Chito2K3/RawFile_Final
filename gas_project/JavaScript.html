@@ -630,12 +630,28 @@
     });
 
     // Sort alphabetically by Generic Description (A -> Z), then FEFO (earliest expiry first)
+    const expMonthsMap = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+    const getExpSortScore = (rawExp) => {
+      const s = String(rawExp || '').trim();
+      if (!s || /no\s*expiry|pending/i.test(s)) return 99999999;
+      const mDmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (mDmy) return parseInt(mDmy[3], 10) * 10000 + parseInt(mDmy[2], 10) * 100 + parseInt(mDmy[1], 10);
+      const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (mIso) return parseInt(mIso[1], 10) * 10000 + parseInt(mIso[2], 10) * 100 + parseInt(mIso[3], 10);
+      const mMmm = s.match(/^([A-Za-z]{3})-(\d{2,4})$/);
+      if (mMmm) {
+        const m = expMonthsMap[mMmm[1].toLowerCase()] || 12;
+        const y = mMmm[2].length === 2 ? 2000 + parseInt(mMmm[2], 10) : parseInt(mMmm[2], 10);
+        return y * 10000 + m * 100 + 28;
+      }
+      return getMockExpiryComparableScore(s);
+    };
     state.filteredItems.sort((a, b) => {
       const descA = cleanGenericDescText(a.itemDesc || a.itemCode || '');
       const descB = cleanGenericDescText(b.itemDesc || b.itemCode || '');
       const cmp = descA.localeCompare(descB);
       if (cmp !== 0) return cmp;
-      return getMockExpiryComparableScore(a.expDate) - getMockExpiryComparableScore(b.expDate);
+      return getExpSortScore(a.expDate) - getExpSortScore(b.expDate);
     });
 
     renderInventoryTable();
@@ -1070,6 +1086,21 @@
 
     const newExp = formatIsoMonthToMmmYy(rawExp);
 
+    const oldQty = parseFloat(state.selectedRow.qty || 0) || 0;
+    const oldBrand = String(state.selectedRow.brandName || '').trim();
+    const oldExp = String(state.selectedRow.expDate || '').trim();
+    const oldPrice = parseFloat(state.selectedRow.acquisitionPrice || 0) || 0;
+    const changes = [];
+    if (newQty !== oldQty) changes.push(`Qty: ${oldQty} → ${newQty}`);
+    if (newBrand !== oldBrand) changes.push(`Brand: ${oldBrand || 'N/A'} → ${newBrand}`);
+    if (newExp !== oldExp) changes.push(`Expiry: ${oldExp || 'N/A'} → ${newExp}`);
+    if (Math.abs(newPrice - oldPrice) > 0.001) changes.push(`Price: ₱${oldPrice.toFixed(2)} → ₱${newPrice.toFixed(2)}`);
+    const changeSummary = changes.length > 0 ? changes.join(', ') : 'Item Details';
+    const auth = (typeof getActiveUserAuth === 'function' ? getActiveUserAuth() : null) || { email: 'Unknown', role: 'EDITOR' };
+    if (auth.role === 'VIEWER') {
+      showToast('Read-only access: Viewers cannot manually edit inventory.', 'error');
+      return;
+    }
     const payload = {
       batchId: state.selectedRow.batchId || '',
       rowIndex: state.selectedRow.rowIndex,
@@ -1079,8 +1110,37 @@
       uom: newUom,
       newQty: newQty,
       newExpDate: newExp,
-      acquisitionPrice: newPrice
+      acquisitionPrice: newPrice,
+      editorEmail: auth.email,
+      editorRole: auth.role
     };
+
+    window._pendingManualEditPayload = payload;
+    const warnTextEl = document.getElementById('manual-edit-warn-text');
+    const warnMetaEl = document.getElementById('manual-edit-warn-meta');
+    const warnModal = document.getElementById('modal-manual-edit-warn');
+    if (warnTextEl && warnMetaEl && warnModal) {
+      warnTextEl.innerHTML = `You are about to manually edit <strong>${escapeHtml(newDesc || state.selectedRow.itemCode)}</strong> (<span style="color:#b45309; font-weight:600;">${escapeHtml(changeSummary)}</span>), which will affect the automated FEFO inventory.`;
+      warnMetaEl.innerHTML = `📝 Logged as: <strong>${escapeHtml(auth.email)}</strong> (${escapeHtml(auth.role)})`;
+      warnModal.style.display = 'flex';
+      return;
+    }
+    executeManualEditSave(payload);
+  }
+
+  function closeManualEditWarnModal() {
+    window._pendingManualEditPayload = null;
+    const warnModal = document.getElementById('modal-manual-edit-warn');
+    if (warnModal) warnModal.style.display = 'none';
+  }
+
+  function confirmManualEditSave() {
+    const payload = window._pendingManualEditPayload;
+    closeManualEditWarnModal();
+    if (payload) executeManualEditSave(payload);
+  }
+
+  function executeManualEditSave(payload) {
 
     setBtnLoading('btn-save-edit', true, 'Saving Changes...');
     setModalLoading('modal-edit-batch', true);
@@ -6222,4 +6282,87 @@
     }, 150);
   }
 
+  // ============================================================================
+  // OPTION B: APP-LEVEL EMAIL LOGIN GATE (SHEET-SHARED ACCESS CHECK)
+  // ============================================================================
+  function getActiveUserAuth() {
+    try {
+      const raw = sessionStorage.getItem('armmc_user_auth');
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function applyUserRolePermissions(auth) {
+    const badge = document.getElementById('user-auth-badge');
+    const badgeText = document.getElementById('user-auth-badge-text');
+    if (badge && badgeText && auth && auth.email) {
+      badge.style.display = 'inline-flex';
+      badgeText.textContent = `${auth.email} (${auth.role})`;
+    }
+    const isViewer = auth && auth.role === 'VIEWER';
+    const clearBtn = document.getElementById('btn-admin-clear-all');
+    if (clearBtn) clearBtn.style.display = isViewer ? 'none' : '';
+  }
+
+  function openUserLoginModal() {
+    const modal = document.getElementById('modal-user-login');
+    const errEl = document.getElementById('user-login-error');
+    const inputEl = document.getElementById('user-login-email');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    const existing = getActiveUserAuth();
+    if (inputEl) inputEl.value = (existing && existing.email) ? existing.email : '';
+    if (modal) modal.style.display = 'flex';
+    setTimeout(() => { if (inputEl) inputEl.focus(); }, 100);
+  }
+
+  function submitUserLogin() {
+    const inputEl = document.getElementById('user-login-email');
+    const errEl = document.getElementById('user-login-error');
+    const btn = document.getElementById('btn-user-login-submit');
+    const email = inputEl ? inputEl.value.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) {
+      if (errEl) { errEl.textContent = 'Please enter a valid Google email address.'; errEl.style.display = 'block'; }
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Verify Access'; }
+          if (res && res.success) {
+            const auth = { email: res.email, role: res.role };
+            try { sessionStorage.setItem('armmc_user_auth', JSON.stringify(auth)); } catch (e) {}
+            const modal = document.getElementById('modal-user-login');
+            if (modal) modal.style.display = 'none';
+            applyUserRolePermissions(auth);
+            showToast(`Signed in as ${auth.email} (${auth.role})`, 'success');
+          } else {
+            if (errEl) { errEl.textContent = (res && res.error) || 'Access denied.'; errEl.style.display = 'block'; }
+          }
+        })
+        .withFailureHandler((err) => {
+          if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Verify Access'; }
+          if (errEl) { errEl.textContent = err.message || 'Verification failed.'; errEl.style.display = 'block'; }
+        })
+        .verifyUserSheetAccess(email);
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Verify Access'; }
+      const auth = { email: email, role: 'OWNER' };
+      try { sessionStorage.setItem('armmc_user_auth', JSON.stringify(auth)); } catch (e) {}
+      const modal = document.getElementById('modal-user-login');
+      if (modal) modal.style.display = 'none';
+      applyUserRolePermissions(auth);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const auth = getActiveUserAuth();
+    if (auth && auth.email) {
+      applyUserRolePermissions(auth);
+    } else {
+      openUserLoginModal();
+    }
+  });
 </script>
