@@ -3747,7 +3747,8 @@
             medicine: desc,
             qty: cleanDeductVal,
             storageQty: fileType === 'STORAGE_ISSUANCE' ? cleanDeductVal : 0,
-            dispensingQty: fileType === 'DISPENSING_ISSUANCE' ? cleanDeductVal : 0,
+            dispensingQty: (fileType === 'DISPENSING_ISSUANCE' || /disp/i.test(fileName)) ? cleanDeductVal : 0,
+            consumptionQty: (/cons/i.test(fileName) && !/disp/i.test(fileName)) ? cleanDeductVal : 0,
             wardsQty: 0,
             recipients: []
           });
@@ -4660,28 +4661,40 @@
       // Also persist Dispensing (DISP + CONS) combined consumption entries
       const dispKey = `armmc_disp_consumption_${div}`;
       const existingDisp = JSON.parse(localStorage.getItem(dispKey) || '[]');
-      const seenDisp = new Set(existingDisp.map(e => `${String(e.dateOut || '').slice(0, 10)}|${String(e.itemCode || '').toUpperCase()}`));
+      const dispMap = new Map();
+      existingDisp.forEach(e => {
+        const dk = `${String(e.dateOut || '').slice(0, 10)}|${String(e.itemCode || '').toUpperCase()}`;
+        dispMap.set(dk, e);
+      });
       const newDispEntries = [];
       items.forEach(item => {
         const dQty = parseFloat(item.dispensingQty || 0) || 0;
-        const cQty = parseFloat(item.consumptionQty || 0) || 0;
+        const isConsItem = /^DMC/i.test(String(item.itemCode || '').trim()) || (typeof getProcurementCategory === 'function' && getProcurementCategory(item.itemCode, item.itemDesc || item.medicine) === 'CONSIGNMENT');
+        const cQty = isConsItem ? (parseFloat(item.consumptionQty || 0) || 0) : 0;
         const tQty = parseFloat(item.totalDeductQty || item.quantityToDeduct || (dQty + cQty)) || 0;
         if ((dQty > 0 || cQty > 0) && tQty > 0) {
           const dk = `${String(txDate).slice(0, 10)}|${String(item.itemCode || '').toUpperCase()}`;
-          if (seenDisp.has(dk)) return;
-          seenDisp.add(dk);
-          newDispEntries.push({
+          if (dispMap.has(dk)) {
+            const prev = dispMap.get(dk);
+            prev.dispQty = (parseFloat(prev.dispQty || 0) || 0) + dQty;
+            prev.consQty = (parseFloat(prev.consQty || 0) || 0) + cQty;
+            prev.totalQty = prev.dispQty + prev.consQty;
+            return;
+          }
+          const entry = {
             dateOut: txDate,
             itemCode: item.itemCode || '',
             itemDesc: item.itemDesc || item.medicine || '',
             dispQty: dQty,
             consQty: cQty,
-            totalQty: tQty,
+            totalQty: dQty + cQty,
             sourceFile: srcFile
-          });
+          };
+          dispMap.set(dk, entry);
+          newDispEntries.push(entry);
         }
       });
-      if (newDispEntries.length > 0) {
+      if (newDispEntries.length > 0 || existingDisp.length > 0) {
         localStorage.setItem(dispKey, JSON.stringify(newDispEntries.concat(existingDisp).slice(0, 1000)));
       }
     } catch (e) {
@@ -4780,8 +4793,8 @@
     const srcUpper = String(latest.sourceFile || '').toUpperCase();
     const div = srcUpper.includes('[STORAGE]') ? 'STORAGE'
       : srcUpper.includes('[DISPENSING]') ? 'DISPENSING'
-      : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
-      : String((state && state.division) || 'WAREHOUSE').toUpperCase();
+        : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
+          : String((state && state.division) || 'WAREHOUSE').toUpperCase();
     const btnStorage = document.getElementById('btn-sync-to-storage');
     const btnDispensing = document.getElementById('btn-sync-to-dispensing');
     if (btnStorage) {
@@ -5587,13 +5600,15 @@
   // ============================================================================
   function onReportTypeChange() {
     const typeEl = document.getElementById('report-type-select');
-    const isAudit = typeEl && typeEl.value === 'AUDIT_LOG';
+    const typeVal = typeEl ? typeEl.value : '';
+    const isAudit = typeVal === 'AUDIT_LOG';
+    const showDateRange = isAudit || typeVal === 'DISP_CONSUMPTION' || typeVal === 'WARD_CONSUMPTION';
     const fromWrap = document.getElementById('report-date-from-wrap');
     const toWrap = document.getElementById('report-date-to-wrap');
-    if (fromWrap) fromWrap.style.display = isAudit ? 'block' : 'none';
-    if (toWrap) toWrap.style.display = isAudit ? 'block' : 'none';
+    if (fromWrap) fromWrap.style.display = showDateRange ? 'block' : 'none';
+    if (toWrap) toWrap.style.display = showDateRange ? 'block' : 'none';
 
-    if (isAudit && (!state.logs || state.logs.length === 0) && typeof google !== 'undefined' && google.script && google.script.run) {
+    if ((isAudit || typeVal === 'DISP_CONSUMPTION') && (!state.logs || state.logs.length === 0) && typeof google !== 'undefined' && google.script && google.script.run) {
       const container = document.getElementById('report-preview-content');
       if (container) container.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b;">Loading Stock-Out Audit Log...</div>';
       google.script.run
@@ -5909,6 +5924,43 @@
         }
       } catch (e) {
         savedDisp = [];
+      }
+
+      if (savedDisp.length === 0 && Array.isArray(state.logs) && state.logs.length > 0) {
+        const logMap = new Map();
+        state.logs.forEach(l => {
+          const src = String(l.remarks || l.sourceFile || l.notes || l.reason || '');
+          if (/reverted/i.test(src)) return;
+          const isDisp = /item_consumption_report.*disp|_disp_|dispensing_issuance/i.test(src) || (/\bdisp\b/i.test(src) && !/\[dispensing\]/i.test(src));
+          const isCons = /item_consumption_report.*cons|_cons_/i.test(src) || (/\bcons\b/i.test(src) && !isDisp);
+          if (!isDisp && !isCons) return;
+          const dt = String(l.dateOut || l.timestamp || '').slice(0, 10);
+          const code = String(l.itemCode || '').trim().toUpperCase();
+          if (!code) return;
+          const rawQty = parseFloat(l.qtyOut || l.qtyChange || l.qty || 0) || 0;
+          if (rawQty === 0) return;
+          const dk = `${dt}|${code}`;
+          if (!logMap.has(dk)) {
+            logMap.set(dk, {
+              dateOut: dt,
+              itemCode: code,
+              itemDesc: l.itemDesc || l.medicine || '',
+              dispQty: 0,
+              consQty: 0,
+              totalQty: 0,
+              sourceFile: src
+            });
+          }
+          const entry = logMap.get(dk);
+          const isConsItem = /^DMC/i.test(code) || (typeof getProcurementCategory === 'function' && getProcurementCategory(code, l.itemDesc) === 'CONSIGNMENT');
+          if (isCons && isConsItem) {
+            entry.consQty += rawQty;
+          } else if (isDisp) {
+            entry.dispQty += rawQty;
+          }
+          entry.totalQty = entry.dispQty + entry.consQty;
+        });
+        savedDisp = Array.from(logMap.values()).filter(e => e.totalQty > 0);
       }
 
       let dispRows = savedDisp.slice();
