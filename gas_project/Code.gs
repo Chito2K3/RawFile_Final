@@ -1682,11 +1682,15 @@ function updateMedicineBatch(payload) {
         .setHorizontalAlignment('center');
     }
 
-    // Set Quantity
+    // Set Quantity (and clear DATE OUT if restocking an Out-of-Stock 0-qty row)
+    const prevQtyVal = parseFloat(sheet.getRange(targetRowIndex, info.colQty + 1).getValue()) || 0;
     sheet.getRange(targetRowIndex, info.colQty + 1)
       .setValue(cleanQty)
       .setNumberFormat('#,##0')
       .setHorizontalAlignment('right');
+    if (prevQtyVal <= 0 && cleanQty > 0 && info.colDateOut !== -1) {
+      sheet.getRange(targetRowIndex, info.colDateOut + 1).clearContent();
+    }
     
     // Set Expiration Date
     const expDateObj = getExpiryDateObject(cleanExp, ssTz);

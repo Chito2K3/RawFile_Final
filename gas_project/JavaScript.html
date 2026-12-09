@@ -754,8 +754,8 @@
             <button class="btn btn-sm btn-outline" onclick="openMedicineAuditModal('${escapeHtml(item.itemCode)}', '${escapeHtml(item.itemDesc)}')" title="View complete audit trail & injection history">
               📜 Audit
             </button>
-            <button class="btn btn-sm btn-outline" onclick="openEditBatchModal(${item.rowIndex})" title="Edit Batch Details">
-              Edit
+            <button class="btn btn-sm ${item.qty <= 0 ? 'btn-primary' : 'btn-outline'}" onclick="openEditBatchModal(${item.rowIndex})" title="${item.qty <= 0 ? 'Restock / Add Batch to this Out-of-Stock Item' : 'Edit Batch Details'}">
+              ${item.qty <= 0 ? '🔄 Restock / Add Batch' : 'Edit'}
             </button>
             <button class="btn btn-sm btn-outline" style="border-color:#fecaca; color:#b91c1c;" onclick="openAdminDeleteModal('SINGLE', ${item.rowIndex})" title="Admin: Delete Batch">
               🗑️
@@ -876,8 +876,8 @@
             <button class="btn btn-outline" onclick="openMedicineAuditModal('${escapeHtml(item.itemCode)}', '${escapeHtml(item.itemDesc)}')">
               📜 Audit
             </button>
-            <button class="btn btn-outline" onclick="openEditBatchModal(${item.rowIndex})">
-              Edit Batch
+            <button class="btn ${item.qty <= 0 ? 'btn-primary' : 'btn-outline'}" onclick="openEditBatchModal(${item.rowIndex})">
+              ${item.qty <= 0 ? '🔄 Restock / Add Batch' : 'Edit Batch'}
             </button>
             <button class="btn btn-outline" style="border-color:#fecaca; color:#b91c1c;" onclick="openAdminDeleteModal('SINGLE', ${item.rowIndex})">
               🗑️ Delete
