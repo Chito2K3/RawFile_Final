@@ -11,19 +11,21 @@ const CONFIG = {
   DEFAULT_DIVISION: 'WAREHOUSE', // Default edition ('WAREHOUSE' | 'STORAGE' | 'DISPENSING') when not set in ScriptProperties
   TARGET_SHEET_GID: '1609045579', // Optional target sheet GID (automatically falls back to sheet name aliases in new workbooks)
   MAIN_SHEET_NAME: 'Stocks', // Primary inventory sheet name (supports 'Stocks', 'WAREHOUSE', 'STORAGE', 'DISPENSING', etc.)
-  STORAGE_SHEET_ALIASES: ['Stocks', 'STOCKS', 'stocks', 'Stock', 'WAREHOUSE', 'Warehouse', 'STORAGE', 'Storage', 'DISPENSING', 'Dispensing', 'Inventory', 'INVENTORY', 'Sheet1'],
+  STORAGE_SHEET_ALIASES: ['Stocks', 'STOCKS', 'stocks', 'Stock', 'WAREHOUSE', 'Warehouse', 'STORAGE', 'Storage', 'DISPENSING', 'Dispensing', 'CONSIGNMENT', 'Consignment', 'Inventory', 'INVENTORY', 'Sheet1'],
   MASTER_DCI_SHEET_NAME: 'Medicine', // Master catalog tab with Col A: DCI Code, Col B: Generic Description (supports 'Medicine', 'Sheet1', etc.)
   LOG_SHEET_NAME: 'STOCK_OUT_LOG',
   // Optional: Paste deployed Web App (/exec) URLs here to enable 1-click cross-app switching in the header
   SIBLING_APP_URLS: {
     WAREHOUSE: '',
     STORAGE: '',
-    DISPENSING: ''
+    DISPENSING: '',
+    CONSIGNMENT: ''
   },
   // Optional: Paste target Google Spreadsheet IDs here for cross-app stock syncing
   TARGET_SPREADSHEET_IDS: {
     STORAGE: '1PJSlKBUd_iarps6IHYvNt1SpWXmvjIlV2OZ929kxbyM',
-    DISPENSING: '1bQinxgcsf6CE0liAXf2U08ZPE38vMXL-CmLdLhmn4G8'
+    DISPENSING: '1bQinxgcsf6CE0liAXf2U08ZPE38vMXL-CmLdLhmn4G8',
+    CONSIGNMENT: '1mfhx0nxl7qQXvsuXm6KbOwaSd1Wj8r-Wwvnz9p5ngTs'
   },
   COLUMN_KEYS: {
     CODE: 'ITEM CODE',
@@ -106,6 +108,25 @@ const DIVISION_PROFILES = {
     dropzoneHeadline: 'Upload Daily Dispensing & Consumption Files',
     dropzoneSubtext: 'Click the button to browse & select CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED (.csv / .xlsx)',
     recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED',
+    baselineColIndex: 38
+  },
+  CONSIGNMENT: {
+    divisionKey: 'CONSIGNMENT',
+    editionNumber: 4,
+    divisionLabel: 'Consignment',
+    badgeLabel: '📦 CONSIGNMENT',
+    icon: '📦',
+    themeKey: 'storage',
+    headerTitle: 'Pharmacy Consignment Monitoring',
+    subtitle: 'Consignment Inventory, FEFO Expiry Tracking & Transfers to Dispensing',
+    qtyColumnLabel: 'Consignment Qty',
+    totalUnitsLabel: 'Total Consignment Units',
+    sheetQtyHeader: 'QTY STORAGE',
+    expectedFileTypes: ['CONSIGNMENT_ISSUANCE', 'STORAGE_ISSUANCE', 'HIS_CLEANED'],
+    strictFileTypes: false,
+    dropzoneHeadline: 'Upload Daily Consignment Issuance File',
+    dropzoneSubtext: 'Click the button to browse & select STOCK_ISSUANCES_CONS_MMDDYYYY (.csv / .xlsx)',
+    recommendedFilesCode: 'STOCK_ISSUANCES_CONS (.csv / .xlsx)',
     baselineColIndex: 38
   }
 };
@@ -3995,7 +4016,7 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
   try {
     lock.waitLock(15000);
     const divKey = String(targetDivision || '').trim().toUpperCase();
-    if (!divKey || (divKey !== 'STORAGE' && divKey !== 'DISPENSING')) {
+    if (!divKey || (divKey !== 'STORAGE' && divKey !== 'DISPENSING' && divKey !== 'CONSIGNMENT')) {
       return { success: false, error: 'Invalid target division: ' + targetDivision };
     }
     if (!Array.isArray(transfers) || transfers.length === 0) {

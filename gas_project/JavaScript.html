@@ -51,6 +51,23 @@
       dropzoneHeadline: 'Upload Daily Dispensing & Consignment Consumption Reports',
       dropzoneSubtext: 'Click the button below to select Item_Consumption_Report_DISP_MMDDYYYY & Item_Consumption_Report_CONS_MMDDYYYY (reads Col A, B & H)',
       recommendedFilesCode: 'Item_Consumption_Report_DISP + CONS (.csv / .xlsx)'
+    },
+    CONSIGNMENT: {
+      divisionKey: 'CONSIGNMENT',
+      editionNumber: 4,
+      divisionLabel: 'Consignment',
+      badgeLabel: '📦 CONSIGNMENT',
+      icon: '📦',
+      themeKey: 'storage',
+      headerTitle: 'Pharmacy Consignment Monitoring',
+      subtitle: 'Consignment Inventory, FEFO Expiry Tracking & Transfers to Dispensing',
+      qtyColumnLabel: 'Consignment Qty',
+      totalUnitsLabel: 'Total Consignment Units',
+      expectedFileTypes: ['CONSIGNMENT_ISSUANCE', 'STORAGE_ISSUANCE', 'HIS_CLEANED'],
+      strictFileTypes: false,
+      dropzoneHeadline: 'Upload Daily Consignment Issuance File',
+      dropzoneSubtext: 'Click the button below to select STOCK_ISSUANCES_CONS_MMDDYYYY (.csv / .xlsx)',
+      recommendedFilesCode: 'STOCK_ISSUANCES_CONS (.csv / .xlsx)'
     }
   };
 
@@ -3688,8 +3705,9 @@
 
     const isWhseFilename = fnameUpper.includes('WHSE') || fnameUpper.includes('WAREHOUSE') || fnameUpper.includes('SOTCK_ISSUANCE');
     const isStorageFilename = fnameUpper.includes('STORAGE') || fnameUpper.includes('STOCL_ISSUANCE_STORAGE');
+    const isConsFilename = fnameUpper.includes('STOCK_ISSUANCES_CONS') || fnameUpper.includes('ISSUANCE_CONS') || fnameUpper.includes('CONSIGNMENT');
     const isItemConsumptionReport = fnameUpper.includes('ITEM_CONSUMPTION') || fnameUpper.includes('ITEM CONSUMPTION') || hasTotalConsumption !== -1;
-    const isWideMatrix = !isItemConsumptionReport && (((isWhseFilename || isStorageFilename) && deptColumns.length >= 2) ||
+    const isWideMatrix = !isItemConsumptionReport && (((isWhseFilename || isStorageFilename || isConsFilename) && deptColumns.length >= 1) ||
       (deptColumns.length >= 5 && !hasRendered && hasTotalQty === -1));
 
     let deductCol = -1;
@@ -3767,6 +3785,7 @@
       if (isWideMatrix) {
         let rowSum = 0;
         let storageQty = 0;
+        let consignmentQty = 0;
         let dispensingQty = 0;
         let wardsQty = 0;
         const recipients = [];
@@ -3779,6 +3798,8 @@
           recipients.push({ dept: dc.name, qty: val });
           if (dc.name.includes('PHARMACY STORAGE') || dc.name === 'STORAGE') {
             storageQty += val;
+          } else if (dc.name.includes('PHARMACY CONSIGNMENT') || dc.name === 'CONSIGNMENT') {
+            consignmentQty += val;
           } else if (dc.name === 'PHARMACY' || dc.name.includes('DISPENSING') || dc.name.includes('OPD PHARMACY') || dc.name.includes('ER PHARMACY')) {
             dispensingQty += val;
           } else {
@@ -3792,6 +3813,7 @@
             medicine: desc,
             qty: rowSum,
             storageQty: storageQty,
+            consignmentQty: consignmentQty,
             dispensingQty: dispensingQty,
             wardsQty: wardsQty,
             recipients: recipients
@@ -4852,18 +4874,19 @@
 
     const srcUpper = String(latest.sourceFile || '').toUpperCase();
     const div = srcUpper.includes('[STORAGE]') ? 'STORAGE'
-      : srcUpper.includes('[DISPENSING]') ? 'DISPENSING'
-        : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
-          : String((state && state.division) || 'WAREHOUSE').toUpperCase();
+      : srcUpper.includes('[CONSIGNMENT]') ? 'CONSIGNMENT'
+        : srcUpper.includes('[DISPENSING]') ? 'DISPENSING'
+          : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
+            : String((state && state.division) || 'WAREHOUSE').toUpperCase();
     const btnStorage = document.getElementById('btn-sync-to-storage');
     const btnDispensing = document.getElementById('btn-sync-to-dispensing');
     if (btnStorage) {
       btnStorage.style.display = (div === 'WAREHOUSE') ? 'inline-flex' : 'none';
       btnStorage.disabled = false;
-      btnStorage.innerHTML = '📤 Update Storage';
+      btnStorage.innerHTML = '📤 Update Storage & Consignment';
     }
     if (btnDispensing) {
-      btnDispensing.style.display = (div === 'STORAGE') ? 'inline-flex' : 'none';
+      btnDispensing.style.display = (div === 'STORAGE' || div === 'CONSIGNMENT') ? 'inline-flex' : 'none';
       btnDispensing.disabled = false;
       btnDispensing.innerHTML = '💊 Update Dispensing';
     }
@@ -4930,11 +4953,39 @@
       };
     }).filter(t => t.qty > 0 && t.itemCode);
 
+    const consColRegex = /PHARMACY\s+CONSIGNMENT\s*(?::\s*|\()\s*([0-9,]+(?:\.[0-9]+)?)/i;
+    const consTransfers = targetDivision === 'STORAGE' ? logs.map(l => {
+      const rem = String(l.remarks || '');
+      const bidMatch = rem.match(/\[BID:([^\]]+)\]/);
+      const logBid = l.batchId || l.batchNo || (bidMatch ? bidMatch[1] : '');
+      const lCode = String(l.itemCode || '').trim().toUpperCase();
+      const lExp = String(l.expiry || '').trim();
+      const matchedItem = (state.items || []).find(it =>
+        (logBid && (String(it.batchId || '') === logBid || String(it.batchNo || '') === logBid)) ||
+        (String(it.itemCode || '').trim().toUpperCase() === lCode && (!lExp || String(it.expDate || it.expiry || '').trim() === lExp))
+      ) || {};
+      const colMatch = rem.match(consColRegex);
+      const totalDeducted = Math.abs(parseFloat(l.qtyOut) || 0);
+      const rawConsQty = colMatch ? (parseFloat(colMatch[1].replace(/,/g, '')) || 0) : 0;
+      const consQty = totalDeducted > 0 ? Math.min(rawConsQty, totalDeducted) : 0;
+      return {
+        itemCode: l.itemCode || matchedItem.itemCode || '',
+        itemDesc: l.itemDesc || matchedItem.itemDesc || '',
+        brand: l.brand || l.brandName || matchedItem.brandName || matchedItem.brand || '',
+        uom: l.uom || matchedItem.uom || '',
+        qty: consQty,
+        expiry: l.expiry || l.expDate || matchedItem.expDate || matchedItem.expiry || '',
+        price: l.price || l.acquisitionPrice || matchedItem.acquisitionPrice || matchedItem.price || '',
+        source: l.source || matchedItem.source || 'Consignment',
+        batchNo: logBid || matchedItem.batchId || matchedItem.batchNo || ''
+      };
+    }).filter(t => t.qty > 0 && t.itemCode) : [];
+
     if (wardConsumptionList.length > 0) {
       showToast(`Ward/Dept Consumption noted: ${wardConsumptionList.slice(0, 3).join(', ')}${wardConsumptionList.length > 3 ? '...' : ''}`, 'info');
     }
 
-    if (transfers.length === 0) {
+    if (transfers.length === 0 && consTransfers.length === 0) {
       showToast(`No transferable items found in the last injection for ${targetDivision}.`, 'warning');
       return;
     }
@@ -4946,6 +4997,46 @@
       btn.innerHTML = '⏳ Syncing...';
     }
 
+    if (targetDivision === 'STORAGE' && consTransfers.length > 0) {
+      const runConsSync = (storageCount) => {
+        google.script.run
+          .withSuccessHandler(cRes => {
+            if (cRes && cRes.success) {
+              window._lastSyncedInjectionKey = sessionKey;
+              if (btn) btn.innerHTML = '✅ Synced Storage & Consignment';
+              showToast(`Updated ${storageCount} item(s) to Storage and ${consTransfers.length} item(s) to Consignment.`, 'success');
+            } else {
+              if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+              showToast((cRes && cRes.error) || 'Consignment sync failed.', 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+            showToast('Consignment sync error: ' + err.message, 'error');
+          })
+          .pushTransfersToTargetSheet(consTransfers, 'CONSIGNMENT');
+      };
+      if (transfers.length > 0) {
+        google.script.run
+          .withSuccessHandler(sRes => {
+            if (sRes && sRes.success) {
+              runConsSync(transfers.length);
+            } else {
+              if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+              showToast((sRes && sRes.error) || 'Storage sync failed.', 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+            showToast('Storage sync error: ' + err.message, 'error');
+          })
+          .pushTransfersToTargetSheet(transfers, 'STORAGE');
+      } else {
+        runConsSync(0);
+      }
+      return;
+    }
+
     google.script.run
       .withSuccessHandler(res => {
         if (res && res.success) {
@@ -4955,7 +5046,7 @@
         } else {
           if (btn) {
             btn.disabled = false;
-            btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage' : '💊 Update Dispensing';
+            btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage & Consignment' : '💊 Update Dispensing';
           }
           showToast((res && res.error) || `Failed to update ${targetDivision}.`, 'error');
         }
@@ -4963,7 +5054,7 @@
       .withFailureHandler(err => {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage' : '💊 Update Dispensing';
+          btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage & Consignment' : '💊 Update Dispensing';
         }
         showToast('Sync error: ' + (err && err.message ? err.message : err), 'error');
       })
