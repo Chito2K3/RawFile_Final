@@ -3790,8 +3790,11 @@
         let wardsQty = 0;
         const recipients = [];
 
+        const activeDivKey = String((state && ((state.divisionProfile && state.divisionProfile.divisionKey) || state.division)) || '').toUpperCase();
+        const isConsignmentMode = activeDivKey === 'CONSIGNMENT';
         for (let d = 0; d < activeDeptColumns.length; d++) {
           const dc = activeDeptColumns[d];
+          if (isConsignmentMode && String(dc.name || '').trim().toUpperCase() !== 'PHARMACY') continue;
           const val = parseFloat(String(row[dc.idx] || '0').replace(/[^0-9.-]/g, '')) || 0;
           if (val <= 0) continue;
           rowSum += val;

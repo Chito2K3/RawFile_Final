@@ -3382,6 +3382,10 @@
           style="border-color:#fecaca; color:#b91c1c;" title="Admin: Clear all dev/test data">
           🗑️ Clear All
         </button>
+        <button class="btn btn-outline btn-sm" id="user-auth-badge" onclick="openUserLoginModal()"
+          style="display:none; border-color:#cbd5e1; color:#334155;" title="Click to switch logged-in user">
+          👤 <span id="user-auth-badge-text">Not signed in</span>
+        </button>
       </div>
     </header>
 
@@ -3734,7 +3738,7 @@
               <button type="button" id="btn-sync-to-storage" class="btn btn-primary btn-sm"
                 style="display:none; font-weight:700;"
                 onclick="syncLastInjectionToTarget('STORAGE')">
-                📤 Update Storage
+                📤 Update Storage &amp; Consignment
               </button>
               <button type="button" id="btn-sync-to-dispensing" class="btn btn-primary btn-sm"
                 style="display:none; font-weight:700;"
@@ -5024,6 +5028,49 @@
   </div>
 
   <!-- MODAL: ADMIN PASSWORD-PROTECTED DELETE (ALL OR SINGLE ENTRY) -->
+  <!-- User Login Modal (Option B: Sheet-Shared Email Gate) -->
+  <div id="modal-user-login" class="modal-backdrop" style="display:none; z-index:9999; background:rgba(15, 23, 42, 0.55); backdrop-filter:blur(4px);">
+    <div class="modal-content" style="max-width:440px; width:92%; background:#ffffff; border-radius:16px; box-shadow:0 20px 25px -5px rgba(15,23,42,0.18), 0 8px 10px -6px rgba(15,23,42,0.1); border:1px solid #e2e8f0; overflow:hidden;">
+      <div class="modal-header" style="background:linear-gradient(135deg, #eff6ff 0%, #ffffff 100%); border-bottom:1px solid #e2e8f0; padding:18px 22px;">
+        <h3 style="margin:0; font-size:17px; font-weight:700; color:#0f172a; display:flex; align-items:center; gap:8px;">
+          <span>🔐</span> Staff Sign-In
+        </h3>
+      </div>
+      <div class="modal-body" style="background:#ffffff; padding:20px 22px;">
+        <p style="font-size:13px; line-height:1.5; color:#475569; margin:0 0 14px 0;">
+          Enter your Google email address shared on this inventory sheet. Your email and access level (<strong style="color:#0f172a;">Owner / Editor / Viewer</strong>) will be recorded on manual edits.
+        </p>
+        <label class="form-label" for="user-login-email" style="display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px;">Google Email Address</label>
+        <input type="email" id="user-login-email" class="form-input" placeholder="e.g. pharmacist@gmail.com"
+          style="width:100%; box-sizing:border-box; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; font-size:14px; color:#0f172a;"
+          onkeydown="if(event.key==='Enter') submitUserLogin()" />
+        <div id="user-login-error" style="display:none; background:#fef2f2; border:1px solid #fecaca; color:#dc2626; font-size:12px; padding:8px 10px; border-radius:6px; margin-top:10px; font-weight:600;"></div>
+      </div>
+      <div class="modal-footer" style="background:#f8fafc; border-top:1px solid #e2e8f0; padding:14px 22px; display:flex; justify-content:flex-end;">
+        <button type="button" class="btn btn-primary" id="btn-user-login-submit" onclick="submitUserLogin()" style="padding:9px 18px; font-weight:600; border-radius:8px;">Sign In &amp; Verify Access</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Edit Warning Confirmation Modal -->
+  <div id="modal-manual-edit-warn" class="modal-backdrop" style="display:none; z-index:9999; background:rgba(15, 23, 42, 0.55); backdrop-filter:blur(4px);">
+    <div class="modal-content" style="max-width:460px; width:92%; background:#ffffff; border-radius:16px; box-shadow:0 20px 25px -5px rgba(15,23,42,0.18), 0 8px 10px -6px rgba(15,23,42,0.1); border:1px solid #fde68a; overflow:hidden;">
+      <div class="modal-header" style="background:linear-gradient(135deg, #fffbeb 0%, #ffffff 100%); border-bottom:1px solid #fde68a; padding:16px 22px;">
+        <h3 style="margin:0; font-size:16px; font-weight:700; color:#92400e; display:flex; align-items:center; gap:8px;">
+          <span>⚠️</span> Manual Edit Warning
+        </h3>
+      </div>
+      <div class="modal-body" style="background:#ffffff; padding:18px 22px;">
+        <p id="manual-edit-warn-text" style="font-size:13.5px; line-height:1.55; color:#334155; margin:0 0 12px 0;"></p>
+        <div id="manual-edit-warn-meta" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; font-size:12px; color:#475569;"></div>
+      </div>
+      <div class="modal-footer" style="background:#f8fafc; border-top:1px solid #e2e8f0; padding:12px 22px; display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn btn-outline" onclick="closeManualEditWarnModal()" style="padding:8px 16px; border-radius:8px;">Cancel</button>
+        <button type="button" class="btn btn-primary" onclick="confirmManualEditSave()" style="padding:8px 16px; border-radius:8px; background:#d97706; border-color:#d97706;">Confirm Manual Edit</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-admin-delete" class="modal-backdrop" style="display:none;">
     <div class="modal-card" style="max-width:450px;">
       <div class="modal-header" style="border-bottom:1px solid #fecaca; background:#fef2f2;">
@@ -5110,6 +5157,14 @@
           <div style="flex:1;">
             <div style="font-weight:700; font-size:13px; color:var(--text-primary);">3. Dispensing Edition (Frontline Satellite)</div>
             <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Patient consumption (<code>CONSUMPTION_COMBINED_CLEANED</code>) &amp; dispensing issuance.</div>
+          </div>
+        </div>
+
+        <div class="division-option-card" id="div-opt-CONSIGNMENT" onclick="selectDivisionOptionInModal('CONSIGNMENT')">
+          <div style="font-size:20px; line-height:1.1;">📦</div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:13px; color:var(--text-primary);">4. Consignment Edition (Consignment)</div>
+            <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">Consignment inventory &amp; daily <code>STOCK_ISSUANCES_CONS</code> transfers to Dispensing.</div>
           </div>
         </div>
 
@@ -5230,6 +5285,23 @@
       dropzoneHeadline: 'Upload Daily Dispensing & Consignment Consumption Reports',
       dropzoneSubtext: 'Click the button below to select Item_Consumption_Report_DISP_MMDDYYYY & Item_Consumption_Report_CONS_MMDDYYYY (reads Col A, B & H)',
       recommendedFilesCode: 'Item_Consumption_Report_DISP + CONS (.csv / .xlsx)'
+    },
+    CONSIGNMENT: {
+      divisionKey: 'CONSIGNMENT',
+      editionNumber: 4,
+      divisionLabel: 'Consignment',
+      badgeLabel: '📦 CONSIGNMENT',
+      icon: '📦',
+      themeKey: 'storage',
+      headerTitle: 'Pharmacy Consignment Monitoring',
+      subtitle: 'Consignment Inventory, FEFO Expiry Tracking & Transfers to Dispensing',
+      qtyColumnLabel: 'Consignment Qty',
+      totalUnitsLabel: 'Total Consignment Units',
+      expectedFileTypes: ['CONSIGNMENT_ISSUANCE', 'STORAGE_ISSUANCE', 'HIS_CLEANED'],
+      strictFileTypes: false,
+      dropzoneHeadline: 'Upload Daily Consignment Issuance File',
+      dropzoneSubtext: 'Click the button below to select STOCK_ISSUANCES_CONS_MMDDYYYY (.csv / .xlsx)',
+      recommendedFilesCode: 'STOCK_ISSUANCES_CONS (.csv / .xlsx)'
     }
   };
 
@@ -5809,12 +5881,28 @@
     });
 
     // Sort alphabetically by Generic Description (A -> Z), then FEFO (earliest expiry first)
+    const expMonthsMap = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12 };
+    const getExpSortScore = (rawExp) => {
+      const s = String(rawExp || '').trim();
+      if (!s || /no\s*expiry|pending/i.test(s)) return 99999999;
+      const mDmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (mDmy) return parseInt(mDmy[3], 10) * 10000 + parseInt(mDmy[2], 10) * 100 + parseInt(mDmy[1], 10);
+      const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (mIso) return parseInt(mIso[1], 10) * 10000 + parseInt(mIso[2], 10) * 100 + parseInt(mIso[3], 10);
+      const mMmm = s.match(/^([A-Za-z]{3})-(\d{2,4})$/);
+      if (mMmm) {
+        const m = expMonthsMap[mMmm[1].toLowerCase()] || 12;
+        const y = mMmm[2].length === 2 ? 2000 + parseInt(mMmm[2], 10) : parseInt(mMmm[2], 10);
+        return y * 10000 + m * 100 + 28;
+      }
+      return getMockExpiryComparableScore(s);
+    };
     state.filteredItems.sort((a, b) => {
       const descA = cleanGenericDescText(a.itemDesc || a.itemCode || '');
       const descB = cleanGenericDescText(b.itemDesc || b.itemCode || '');
       const cmp = descA.localeCompare(descB);
       if (cmp !== 0) return cmp;
-      return getMockExpiryComparableScore(a.expDate) - getMockExpiryComparableScore(b.expDate);
+      return getExpSortScore(a.expDate) - getExpSortScore(b.expDate);
     });
 
     renderInventoryTable();
@@ -5917,8 +6005,8 @@
             <button class="btn btn-sm btn-outline" onclick="openMedicineAuditModal('${escapeHtml(item.itemCode)}', '${escapeHtml(item.itemDesc)}')" title="View complete audit trail & injection history">
               📜 Audit
             </button>
-            <button class="btn btn-sm btn-outline" onclick="openEditBatchModal(${item.rowIndex})" title="Edit Batch Details">
-              Edit
+            <button class="btn btn-sm ${item.qty <= 0 ? 'btn-primary' : 'btn-outline'}" onclick="openEditBatchModal(${item.rowIndex})" title="${item.qty <= 0 ? 'Restock / Add Batch to this Out-of-Stock Item' : 'Edit Batch Details'}">
+              ${item.qty <= 0 ? '🔄 Restock / Add Batch' : 'Edit'}
             </button>
             <button class="btn btn-sm btn-outline" style="border-color:#fecaca; color:#b91c1c;" onclick="openAdminDeleteModal('SINGLE', ${item.rowIndex})" title="Admin: Delete Batch">
               🗑️
@@ -6039,8 +6127,8 @@
             <button class="btn btn-outline" onclick="openMedicineAuditModal('${escapeHtml(item.itemCode)}', '${escapeHtml(item.itemDesc)}')">
               📜 Audit
             </button>
-            <button class="btn btn-outline" onclick="openEditBatchModal(${item.rowIndex})">
-              Edit Batch
+            <button class="btn ${item.qty <= 0 ? 'btn-primary' : 'btn-outline'}" onclick="openEditBatchModal(${item.rowIndex})">
+              ${item.qty <= 0 ? '🔄 Restock / Add Batch' : 'Edit Batch'}
             </button>
             <button class="btn btn-outline" style="border-color:#fecaca; color:#b91c1c;" onclick="openAdminDeleteModal('SINGLE', ${item.rowIndex})">
               🗑️ Delete
@@ -6249,6 +6337,21 @@
 
     const newExp = formatIsoMonthToMmmYy(rawExp);
 
+    const oldQty = parseFloat(state.selectedRow.qty || 0) || 0;
+    const oldBrand = String(state.selectedRow.brandName || '').trim();
+    const oldExp = String(state.selectedRow.expDate || '').trim();
+    const oldPrice = parseFloat(state.selectedRow.acquisitionPrice || 0) || 0;
+    const changes = [];
+    if (newQty !== oldQty) changes.push(`Qty: ${oldQty} → ${newQty}`);
+    if (newBrand !== oldBrand) changes.push(`Brand: ${oldBrand || 'N/A'} → ${newBrand}`);
+    if (newExp !== oldExp) changes.push(`Expiry: ${oldExp || 'N/A'} → ${newExp}`);
+    if (Math.abs(newPrice - oldPrice) > 0.001) changes.push(`Price: ₱${oldPrice.toFixed(2)} → ₱${newPrice.toFixed(2)}`);
+    const changeSummary = changes.length > 0 ? changes.join(', ') : 'Item Details';
+    const auth = (typeof getActiveUserAuth === 'function' ? getActiveUserAuth() : null) || { email: 'Unknown', role: 'EDITOR' };
+    if (auth.role === 'VIEWER') {
+      showToast('Read-only access: Viewers cannot manually edit inventory.', 'error');
+      return;
+    }
     const payload = {
       batchId: state.selectedRow.batchId || '',
       rowIndex: state.selectedRow.rowIndex,
@@ -6258,8 +6361,37 @@
       uom: newUom,
       newQty: newQty,
       newExpDate: newExp,
-      acquisitionPrice: newPrice
+      acquisitionPrice: newPrice,
+      editorEmail: auth.email,
+      editorRole: auth.role
     };
+
+    window._pendingManualEditPayload = payload;
+    const warnTextEl = document.getElementById('manual-edit-warn-text');
+    const warnMetaEl = document.getElementById('manual-edit-warn-meta');
+    const warnModal = document.getElementById('modal-manual-edit-warn');
+    if (warnTextEl && warnMetaEl && warnModal) {
+      warnTextEl.innerHTML = `You are about to manually edit <strong>${escapeHtml(newDesc || state.selectedRow.itemCode)}</strong> (<span style="color:#b45309; font-weight:600;">${escapeHtml(changeSummary)}</span>), which will affect the automated FEFO inventory.`;
+      warnMetaEl.innerHTML = `📝 Logged as: <strong>${escapeHtml(auth.email)}</strong> (${escapeHtml(auth.role)})`;
+      warnModal.style.display = 'flex';
+      return;
+    }
+    executeManualEditSave(payload);
+  }
+
+  function closeManualEditWarnModal() {
+    window._pendingManualEditPayload = null;
+    const warnModal = document.getElementById('modal-manual-edit-warn');
+    if (warnModal) warnModal.style.display = 'none';
+  }
+
+  function confirmManualEditSave() {
+    const payload = window._pendingManualEditPayload;
+    closeManualEditWarnModal();
+    if (payload) executeManualEditSave(payload);
+  }
+
+  function executeManualEditSave(payload) {
 
     setBtnLoading('btn-save-edit', true, 'Saving Changes...');
     setModalLoading('modal-edit-batch', true);
@@ -8807,8 +8939,9 @@
 
     const isWhseFilename = fnameUpper.includes('WHSE') || fnameUpper.includes('WAREHOUSE') || fnameUpper.includes('SOTCK_ISSUANCE');
     const isStorageFilename = fnameUpper.includes('STORAGE') || fnameUpper.includes('STOCL_ISSUANCE_STORAGE');
+    const isConsFilename = fnameUpper.includes('STOCK_ISSUANCES_CONS') || fnameUpper.includes('ISSUANCE_CONS') || fnameUpper.includes('CONSIGNMENT');
     const isItemConsumptionReport = fnameUpper.includes('ITEM_CONSUMPTION') || fnameUpper.includes('ITEM CONSUMPTION') || hasTotalConsumption !== -1;
-    const isWideMatrix = !isItemConsumptionReport && (((isWhseFilename || isStorageFilename) && deptColumns.length >= 2) ||
+    const isWideMatrix = !isItemConsumptionReport && (((isWhseFilename || isStorageFilename || isConsFilename) && deptColumns.length >= 1) ||
       (deptColumns.length >= 5 && !hasRendered && hasTotalQty === -1));
 
     let deductCol = -1;
@@ -8886,18 +9019,24 @@
       if (isWideMatrix) {
         let rowSum = 0;
         let storageQty = 0;
+        let consignmentQty = 0;
         let dispensingQty = 0;
         let wardsQty = 0;
         const recipients = [];
 
+        const activeDivKey = String((state && ((state.divisionProfile && state.divisionProfile.divisionKey) || state.division)) || '').toUpperCase();
+        const isConsignmentMode = activeDivKey === 'CONSIGNMENT';
         for (let d = 0; d < activeDeptColumns.length; d++) {
           const dc = activeDeptColumns[d];
+          if (isConsignmentMode && String(dc.name || '').trim().toUpperCase() !== 'PHARMACY') continue;
           const val = parseFloat(String(row[dc.idx] || '0').replace(/[^0-9.-]/g, '')) || 0;
           if (val <= 0) continue;
           rowSum += val;
           recipients.push({ dept: dc.name, qty: val });
           if (dc.name.includes('PHARMACY STORAGE') || dc.name === 'STORAGE') {
             storageQty += val;
+          } else if (dc.name.includes('PHARMACY CONSIGNMENT') || dc.name === 'CONSIGNMENT') {
+            consignmentQty += val;
           } else if (dc.name === 'PHARMACY' || dc.name.includes('DISPENSING') || dc.name.includes('OPD PHARMACY') || dc.name.includes('ER PHARMACY')) {
             dispensingQty += val;
           } else {
@@ -8911,6 +9050,7 @@
             medicine: desc,
             qty: rowSum,
             storageQty: storageQty,
+            consignmentQty: consignmentQty,
             dispensingQty: dispensingQty,
             wardsQty: wardsQty,
             recipients: recipients
@@ -8926,7 +9066,8 @@
             medicine: desc,
             qty: cleanDeductVal,
             storageQty: fileType === 'STORAGE_ISSUANCE' ? cleanDeductVal : 0,
-            dispensingQty: fileType === 'DISPENSING_ISSUANCE' ? cleanDeductVal : 0,
+            dispensingQty: (fileType === 'DISPENSING_ISSUANCE' || /disp/i.test(fileName)) ? cleanDeductVal : 0,
+            consumptionQty: (/cons/i.test(fileName) && !/disp/i.test(fileName)) ? cleanDeductVal : 0,
             wardsQty: 0,
             recipients: []
           });
@@ -9839,28 +9980,40 @@
       // Also persist Dispensing (DISP + CONS) combined consumption entries
       const dispKey = `armmc_disp_consumption_${div}`;
       const existingDisp = JSON.parse(localStorage.getItem(dispKey) || '[]');
-      const seenDisp = new Set(existingDisp.map(e => `${String(e.dateOut || '').slice(0, 10)}|${String(e.itemCode || '').toUpperCase()}`));
+      const dispMap = new Map();
+      existingDisp.forEach(e => {
+        const dk = `${String(e.dateOut || '').slice(0, 10)}|${String(e.itemCode || '').toUpperCase()}`;
+        dispMap.set(dk, e);
+      });
       const newDispEntries = [];
       items.forEach(item => {
         const dQty = parseFloat(item.dispensingQty || 0) || 0;
-        const cQty = parseFloat(item.consumptionQty || 0) || 0;
+        const isConsItem = /^DMC/i.test(String(item.itemCode || '').trim()) || (typeof getProcurementCategory === 'function' && getProcurementCategory(item.itemCode, item.itemDesc || item.medicine) === 'CONSIGNMENT');
+        const cQty = isConsItem ? (parseFloat(item.consumptionQty || 0) || 0) : 0;
         const tQty = parseFloat(item.totalDeductQty || item.quantityToDeduct || (dQty + cQty)) || 0;
         if ((dQty > 0 || cQty > 0) && tQty > 0) {
           const dk = `${String(txDate).slice(0, 10)}|${String(item.itemCode || '').toUpperCase()}`;
-          if (seenDisp.has(dk)) return;
-          seenDisp.add(dk);
-          newDispEntries.push({
+          if (dispMap.has(dk)) {
+            const prev = dispMap.get(dk);
+            prev.dispQty = (parseFloat(prev.dispQty || 0) || 0) + dQty;
+            prev.consQty = (parseFloat(prev.consQty || 0) || 0) + cQty;
+            prev.totalQty = prev.dispQty + prev.consQty;
+            return;
+          }
+          const entry = {
             dateOut: txDate,
             itemCode: item.itemCode || '',
             itemDesc: item.itemDesc || item.medicine || '',
             dispQty: dQty,
             consQty: cQty,
-            totalQty: tQty,
+            totalQty: dQty + cQty,
             sourceFile: srcFile
-          });
+          };
+          dispMap.set(dk, entry);
+          newDispEntries.push(entry);
         }
       });
-      if (newDispEntries.length > 0) {
+      if (newDispEntries.length > 0 || existingDisp.length > 0) {
         localStorage.setItem(dispKey, JSON.stringify(newDispEntries.concat(existingDisp).slice(0, 1000)));
       }
     } catch (e) {
@@ -9958,18 +10111,19 @@
 
     const srcUpper = String(latest.sourceFile || '').toUpperCase();
     const div = srcUpper.includes('[STORAGE]') ? 'STORAGE'
-      : srcUpper.includes('[DISPENSING]') ? 'DISPENSING'
-      : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
-      : String((state && state.division) || 'WAREHOUSE').toUpperCase();
+      : srcUpper.includes('[CONSIGNMENT]') ? 'CONSIGNMENT'
+        : srcUpper.includes('[DISPENSING]') ? 'DISPENSING'
+          : srcUpper.includes('[WAREHOUSE]') ? 'WAREHOUSE'
+            : String((state && state.division) || 'WAREHOUSE').toUpperCase();
     const btnStorage = document.getElementById('btn-sync-to-storage');
     const btnDispensing = document.getElementById('btn-sync-to-dispensing');
     if (btnStorage) {
       btnStorage.style.display = (div === 'WAREHOUSE') ? 'inline-flex' : 'none';
       btnStorage.disabled = false;
-      btnStorage.innerHTML = '📤 Update Storage';
+      btnStorage.innerHTML = '📤 Update Storage & Consignment';
     }
     if (btnDispensing) {
-      btnDispensing.style.display = (div === 'STORAGE') ? 'inline-flex' : 'none';
+      btnDispensing.style.display = (div === 'STORAGE' || div === 'CONSIGNMENT') ? 'inline-flex' : 'none';
       btnDispensing.disabled = false;
       btnDispensing.innerHTML = '💊 Update Dispensing';
     }
@@ -10036,11 +10190,39 @@
       };
     }).filter(t => t.qty > 0 && t.itemCode);
 
+    const consColRegex = /PHARMACY\s+CONSIGNMENT\s*(?::\s*|\()\s*([0-9,]+(?:\.[0-9]+)?)/i;
+    const consTransfers = targetDivision === 'STORAGE' ? logs.map(l => {
+      const rem = String(l.remarks || '');
+      const bidMatch = rem.match(/\[BID:([^\]]+)\]/);
+      const logBid = l.batchId || l.batchNo || (bidMatch ? bidMatch[1] : '');
+      const lCode = String(l.itemCode || '').trim().toUpperCase();
+      const lExp = String(l.expiry || '').trim();
+      const matchedItem = (state.items || []).find(it =>
+        (logBid && (String(it.batchId || '') === logBid || String(it.batchNo || '') === logBid)) ||
+        (String(it.itemCode || '').trim().toUpperCase() === lCode && (!lExp || String(it.expDate || it.expiry || '').trim() === lExp))
+      ) || {};
+      const colMatch = rem.match(consColRegex);
+      const totalDeducted = Math.abs(parseFloat(l.qtyOut) || 0);
+      const rawConsQty = colMatch ? (parseFloat(colMatch[1].replace(/,/g, '')) || 0) : 0;
+      const consQty = totalDeducted > 0 ? Math.min(rawConsQty, totalDeducted) : 0;
+      return {
+        itemCode: l.itemCode || matchedItem.itemCode || '',
+        itemDesc: l.itemDesc || matchedItem.itemDesc || '',
+        brand: l.brand || l.brandName || matchedItem.brandName || matchedItem.brand || '',
+        uom: l.uom || matchedItem.uom || '',
+        qty: consQty,
+        expiry: l.expiry || l.expDate || matchedItem.expDate || matchedItem.expiry || '',
+        price: l.price || l.acquisitionPrice || matchedItem.acquisitionPrice || matchedItem.price || '',
+        source: l.source || matchedItem.source || 'Consignment',
+        batchNo: logBid || matchedItem.batchId || matchedItem.batchNo || ''
+      };
+    }).filter(t => t.qty > 0 && t.itemCode) : [];
+
     if (wardConsumptionList.length > 0) {
       showToast(`Ward/Dept Consumption noted: ${wardConsumptionList.slice(0, 3).join(', ')}${wardConsumptionList.length > 3 ? '...' : ''}`, 'info');
     }
 
-    if (transfers.length === 0) {
+    if (transfers.length === 0 && consTransfers.length === 0) {
       showToast(`No transferable items found in the last injection for ${targetDivision}.`, 'warning');
       return;
     }
@@ -10052,6 +10234,46 @@
       btn.innerHTML = '⏳ Syncing...';
     }
 
+    if (targetDivision === 'STORAGE' && consTransfers.length > 0) {
+      const runConsSync = (storageCount) => {
+        google.script.run
+          .withSuccessHandler(cRes => {
+            if (cRes && cRes.success) {
+              window._lastSyncedInjectionKey = sessionKey;
+              if (btn) btn.innerHTML = '✅ Synced Storage & Consignment';
+              showToast(`Updated ${storageCount} item(s) to Storage and ${consTransfers.length} item(s) to Consignment.`, 'success');
+            } else {
+              if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+              showToast((cRes && cRes.error) || 'Consignment sync failed.', 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+            showToast('Consignment sync error: ' + err.message, 'error');
+          })
+          .pushTransfersToTargetSheet(consTransfers, 'CONSIGNMENT');
+      };
+      if (transfers.length > 0) {
+        google.script.run
+          .withSuccessHandler(sRes => {
+            if (sRes && sRes.success) {
+              runConsSync(transfers.length);
+            } else {
+              if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+              showToast((sRes && sRes.error) || 'Storage sync failed.', 'error');
+            }
+          })
+          .withFailureHandler(err => {
+            if (btn) { btn.disabled = false; btn.innerHTML = '📤 Update Storage & Consignment'; }
+            showToast('Storage sync error: ' + err.message, 'error');
+          })
+          .pushTransfersToTargetSheet(transfers, 'STORAGE');
+      } else {
+        runConsSync(0);
+      }
+      return;
+    }
+
     google.script.run
       .withSuccessHandler(res => {
         if (res && res.success) {
@@ -10061,7 +10283,7 @@
         } else {
           if (btn) {
             btn.disabled = false;
-            btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage' : '💊 Update Dispensing';
+            btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage & Consignment' : '💊 Update Dispensing';
           }
           showToast((res && res.error) || `Failed to update ${targetDivision}.`, 'error');
         }
@@ -10069,7 +10291,7 @@
       .withFailureHandler(err => {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage' : '💊 Update Dispensing';
+          btn.innerHTML = targetDivision === 'STORAGE' ? '📤 Update Storage & Consignment' : '💊 Update Dispensing';
         }
         showToast('Sync error: ' + (err && err.message ? err.message : err), 'error');
       })
@@ -10766,13 +10988,15 @@
   // ============================================================================
   function onReportTypeChange() {
     const typeEl = document.getElementById('report-type-select');
-    const isAudit = typeEl && typeEl.value === 'AUDIT_LOG';
+    const typeVal = typeEl ? typeEl.value : '';
+    const isAudit = typeVal === 'AUDIT_LOG';
+    const showDateRange = isAudit || typeVal === 'DISP_CONSUMPTION' || typeVal === 'WARD_CONSUMPTION';
     const fromWrap = document.getElementById('report-date-from-wrap');
     const toWrap = document.getElementById('report-date-to-wrap');
-    if (fromWrap) fromWrap.style.display = isAudit ? 'block' : 'none';
-    if (toWrap) toWrap.style.display = isAudit ? 'block' : 'none';
+    if (fromWrap) fromWrap.style.display = showDateRange ? 'block' : 'none';
+    if (toWrap) toWrap.style.display = showDateRange ? 'block' : 'none';
 
-    if (isAudit && (!state.logs || state.logs.length === 0) && typeof google !== 'undefined' && google.script && google.script.run) {
+    if ((isAudit || typeVal === 'DISP_CONSUMPTION') && (!state.logs || state.logs.length === 0) && typeof google !== 'undefined' && google.script && google.script.run) {
       const container = document.getElementById('report-preview-content');
       if (container) container.innerHTML = '<div style="text-align:center; padding:40px; color:#64748b;">Loading Stock-Out Audit Log...</div>';
       google.script.run
@@ -11090,6 +11314,43 @@
         savedDisp = [];
       }
 
+      if (savedDisp.length === 0 && Array.isArray(state.logs) && state.logs.length > 0) {
+        const logMap = new Map();
+        state.logs.forEach(l => {
+          const src = String(l.remarks || l.sourceFile || l.notes || l.reason || '');
+          if (/reverted/i.test(src)) return;
+          const isDisp = /item_consumption_report.*disp|_disp_|dispensing_issuance/i.test(src) || (/\bdisp\b/i.test(src) && !/\[dispensing\]/i.test(src));
+          const isCons = /item_consumption_report.*cons|_cons_/i.test(src) || (/\bcons\b/i.test(src) && !isDisp);
+          if (!isDisp && !isCons) return;
+          const dt = String(l.dateOut || l.timestamp || '').slice(0, 10);
+          const code = String(l.itemCode || '').trim().toUpperCase();
+          if (!code) return;
+          const rawQty = parseFloat(l.qtyOut || l.qtyChange || l.qty || 0) || 0;
+          if (rawQty === 0) return;
+          const dk = `${dt}|${code}`;
+          if (!logMap.has(dk)) {
+            logMap.set(dk, {
+              dateOut: dt,
+              itemCode: code,
+              itemDesc: l.itemDesc || l.medicine || '',
+              dispQty: 0,
+              consQty: 0,
+              totalQty: 0,
+              sourceFile: src
+            });
+          }
+          const entry = logMap.get(dk);
+          const isConsItem = /^DMC/i.test(code) || (typeof getProcurementCategory === 'function' && getProcurementCategory(code, l.itemDesc) === 'CONSIGNMENT');
+          if (isCons && isConsItem) {
+            entry.consQty += rawQty;
+          } else if (isDisp) {
+            entry.dispQty += rawQty;
+          }
+          entry.totalQty = entry.dispQty + entry.consQty;
+        });
+        savedDisp = Array.from(logMap.values()).filter(e => e.totalQty > 0);
+      }
+
       let dispRows = savedDisp.slice();
       if (sourceFilter !== 'ALL') {
         dispRows = dispRows.filter(r => getProcurementCategory(r.itemCode, r.itemDesc) === sourceFilter);
@@ -11349,6 +11610,89 @@
     }, 150);
   }
 
+  // ============================================================================
+  // OPTION B: APP-LEVEL EMAIL LOGIN GATE (SHEET-SHARED ACCESS CHECK)
+  // ============================================================================
+  function getActiveUserAuth() {
+    try {
+      const raw = sessionStorage.getItem('armmc_user_auth');
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function applyUserRolePermissions(auth) {
+    const badge = document.getElementById('user-auth-badge');
+    const badgeText = document.getElementById('user-auth-badge-text');
+    if (badge && badgeText && auth && auth.email) {
+      badge.style.display = 'inline-flex';
+      badgeText.textContent = `${auth.email} (${auth.role})`;
+    }
+    const isViewer = auth && auth.role === 'VIEWER';
+    const clearBtn = document.getElementById('btn-admin-clear-all');
+    if (clearBtn) clearBtn.style.display = isViewer ? 'none' : '';
+  }
+
+  function openUserLoginModal() {
+    const modal = document.getElementById('modal-user-login');
+    const errEl = document.getElementById('user-login-error');
+    const inputEl = document.getElementById('user-login-email');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    const existing = getActiveUserAuth();
+    if (inputEl) inputEl.value = (existing && existing.email) ? existing.email : '';
+    if (modal) modal.style.display = 'flex';
+    setTimeout(() => { if (inputEl) inputEl.focus(); }, 100);
+  }
+
+  function submitUserLogin() {
+    const inputEl = document.getElementById('user-login-email');
+    const errEl = document.getElementById('user-login-error');
+    const btn = document.getElementById('btn-user-login-submit');
+    const email = inputEl ? inputEl.value.trim().toLowerCase() : '';
+    if (!email || !email.includes('@')) {
+      if (errEl) { errEl.textContent = 'Please enter a valid Google email address.'; errEl.style.display = 'block'; }
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    if (typeof google !== 'undefined' && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler((res) => {
+          if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Verify Access'; }
+          if (res && res.success) {
+            const auth = { email: res.email, role: res.role };
+            try { sessionStorage.setItem('armmc_user_auth', JSON.stringify(auth)); } catch (e) {}
+            const modal = document.getElementById('modal-user-login');
+            if (modal) modal.style.display = 'none';
+            applyUserRolePermissions(auth);
+            showToast(`Signed in as ${auth.email} (${auth.role})`, 'success');
+          } else {
+            if (errEl) { errEl.textContent = (res && res.error) || 'Access denied.'; errEl.style.display = 'block'; }
+          }
+        })
+        .withFailureHandler((err) => {
+          if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Verify Access'; }
+          if (errEl) { errEl.textContent = err.message || 'Verification failed.'; errEl.style.display = 'block'; }
+        })
+        .verifyUserSheetAccess(email);
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = 'Sign In & Verify Access'; }
+      const auth = { email: email, role: 'OWNER' };
+      try { sessionStorage.setItem('armmc_user_auth', JSON.stringify(auth)); } catch (e) {}
+      const modal = document.getElementById('modal-user-login');
+      if (modal) modal.style.display = 'none';
+      applyUserRolePermissions(auth);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const auth = getActiveUserAuth();
+    if (auth && auth.email) {
+      applyUserRolePermissions(auth);
+    } else {
+      openUserLoginModal();
+    }
+  });
 </script>
 </body>
 
