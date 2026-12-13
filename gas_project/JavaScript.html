@@ -48,9 +48,9 @@
       totalUnitsLabel: 'Total Dispensing Units',
       expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE'],
       strictFileTypes: true,
-      dropzoneHeadline: 'Upload Daily Dispensing & Consignment Consumption Reports',
-      dropzoneSubtext: 'Click the button below to select Item_Consumption_Report_DISP_MMDDYYYY & Item_Consumption_Report_CONS_MMDDYYYY (reads Col A, B & H)',
-      recommendedFilesCode: 'Item_Consumption_Report_DISP + CONS (.csv / .xlsx)'
+      dropzoneHeadline: 'Upload Daily Dispensing & Consumption Reports',
+      dropzoneSubtext: 'Click the button below to select CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx) — reads Item Code, Description & Total Quantity',
+      recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx)'
     },
     CONSIGNMENT: {
       divisionKey: 'CONSIGNMENT',
@@ -3827,13 +3827,17 @@
         const cleanDeductVal = parseFloat(String(rawDeductVal).replace(/[^0-9.-]/g, '')) || 0;
 
         if (cleanDeductVal > 0) {
+          const isConsCombined = fnameUpper.includes('CONSUMPTION_COMBINED') || hasTotalQty !== -1;
+          const isDmcCode = /^DMC/i.test(codeUpper);
+          const dQtyVal = isConsCombined ? (isDmcCode ? 0 : cleanDeductVal) : ((fileType === 'DISPENSING_ISSUANCE' || /disp/i.test(fileName)) ? cleanDeductVal : 0);
+          const cQtyVal = isConsCombined ? (isDmcCode ? cleanDeductVal : 0) : ((/cons/i.test(fileName) && !/disp/i.test(fileName)) ? cleanDeductVal : 0);
           records.push({
             itemCode: codeUpper,
             medicine: desc,
             qty: cleanDeductVal,
             storageQty: fileType === 'STORAGE_ISSUANCE' ? cleanDeductVal : 0,
-            dispensingQty: (fileType === 'DISPENSING_ISSUANCE' || /disp/i.test(fileName)) ? cleanDeductVal : 0,
-            consumptionQty: (/cons/i.test(fileName) && !/disp/i.test(fileName)) ? cleanDeductVal : 0,
+            dispensingQty: dQtyVal,
+            consumptionQty: cQtyVal,
             wardsQty: 0,
             recipients: []
           });
@@ -4333,7 +4337,7 @@
         });
       } else {
         if (item.consumptionQty > 0) {
-          srcBadges.push(`<span class="source-badge source-badge-cons">Cons: ${item.consumptionQty.toLocaleString()}</span>`);
+          srcBadges.push(`<span class="source-badge source-badge-cons">Consumption: ${item.consumptionQty.toLocaleString()}</span>`);
         }
         if (item.storageQty > 0) {
           srcBadges.push(`<span class="source-badge source-badge-storage">Storage: ${item.storageQty.toLocaleString()}</span>`);

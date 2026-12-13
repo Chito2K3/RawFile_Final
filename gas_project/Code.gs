@@ -105,9 +105,9 @@ const DIVISION_PROFILES = {
     sheetQtyHeader: 'QTY STORAGE',
     expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE', 'HIS_CLEANED'],
     strictFileTypes: true,
-    dropzoneHeadline: 'Upload Daily Dispensing & Consumption Files',
-    dropzoneSubtext: 'Click the button to browse & select CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED (.csv / .xlsx)',
-    recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED + ISSUANCE_DISPENSING_CLEANED',
+    dropzoneHeadline: 'Upload Daily Dispensing & Consumption Reports',
+    dropzoneSubtext: 'Click the button below to select CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx) — reads Item Code, Description & Total Quantity',
+    recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx)',
     baselineColIndex: 38
   },
   CONSIGNMENT: {
