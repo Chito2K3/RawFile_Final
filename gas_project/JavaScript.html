@@ -3662,6 +3662,52 @@
       }
     }
 
+    // Auto-clean raw HIS Consumption reports (Summary: Cons_MMDDYYYY / CONS_CONSUMP_* or Detailed: DISP_MMDDYYYY / CONSUMP_ANCILLIARY_*)
+    if (Array.isArray(rows) && rows.length > 5) {
+      const hasDetailedMarkers = rows.slice(0, 30).some(r => Array.isArray(r) && r.some(c => String(c || '').trim().toUpperCase() === 'ITEM CODE:'));
+      if (hasDetailedMarkers) {
+        const agg = new Map();
+        let curCode = '', curDesc = '';
+        let qtyColIdx = -1;
+        for (let r = 0; r < rows.length; r++) {
+          const row = rows[r];
+          if (!Array.isArray(row)) continue;
+          const cells = row.map(c => String(c || '').trim());
+          const codeLabelIdx = cells.findIndex(c => c.toUpperCase() === 'ITEM CODE:');
+          if (codeLabelIdx !== -1) {
+            curCode = cells.slice(codeLabelIdx + 1).find(c => c.length > 0) || '';
+            continue;
+          }
+          const nameLabelIdx = cells.findIndex(c => c.toUpperCase() === 'ITEM NAME:');
+          if (nameLabelIdx !== -1) {
+            curDesc = cells.slice(nameLabelIdx + 1).find(c => c.length > 0) || '';
+            continue;
+          }
+          if (qtyColIdx === -1) {
+            const hIdx = cells.findIndex(c => /^(QTY|TOTAL|RENDERED|QUANTITY)$/i.test(c));
+            if (hIdx !== -1) { qtyColIdx = hIdx; continue; }
+          }
+          if (curCode && /^[A-Z]{2,6}\d+/i.test(curCode)) {
+            let q = 0;
+            if (qtyColIdx !== -1) {
+              q = parseFloat(String(cells[qtyColIdx] || '0').replace(/[^0-9.-]/g, '')) || 0;
+            }
+            if (q > 0) {
+              const prev = agg.get(curCode) || { code: curCode, desc: curDesc, qty: 0 };
+              prev.qty += q;
+              agg.set(curCode, prev);
+            }
+          }
+        }
+        if (agg.size > 0) {
+          rows = [['Item Code', 'Description', 'Total Quantity']];
+          agg.forEach(v => rows.push([v.code, v.desc, v.qty]));
+          headerRow = rows[0].map(h => String(h || '').trim().toUpperCase());
+          headerRowIndex = 0;
+        }
+      }
+    }
+
     if (!headerRow) return null;
 
     const codeCol = headerRow.findIndex(h => h === 'ITEM CODE' || h === 'ITEMCODE' || h === 'DCI CODE' || h === 'CODE' || h.includes('ITEM CODE'));
