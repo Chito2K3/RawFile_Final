@@ -4047,6 +4047,106 @@ function deleteInventoryBatchAdmin(password, payload) {
 }
 
 /**
+ * Repairs misparsed 2026 expiry dates in the active sheet by looking up the true
+ * expiry date (year > 2026) from upstream Consignment and Storage spreadsheets.
+ */
+function repair2026ExpiryDatesFromUpstream() {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    const getSheetInfo = (targetSs) => {
+      let sh = null;
+      for (let i = 0; i < CONFIG.STORAGE_SHEET_ALIASES.length; i++) {
+        const c = targetSs.getSheetByName(CONFIG.STORAGE_SHEET_ALIASES[i]);
+        if (c) { sh = c; break; }
+      }
+      if (!sh) sh = targetSs.getSheets()[0];
+      const lastCol = sh ? sh.getLastColumn() : 0;
+      const lastRow = sh ? sh.getLastRow() : 0;
+      if (!sh || lastCol < 2 || lastRow < 1) return { sheet: sh, lastRow: 0, colCode: -1, colBrand: -1, colExp: -1 };
+      const hdrs = sh.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || '').trim().toUpperCase());
+      const findC = (cands) => {
+        for (let k = 0; k < cands.length; k++) {
+          const idx = hdrs.indexOf(cands[k]);
+          if (idx !== -1) return idx;
+        }
+        return -1;
+      };
+      return {
+        sheet: sh,
+        lastRow: lastRow,
+        colCode: findC(['ITEM CODE', 'DCI CODE', 'CODE']),
+        colBrand: findC(['BRAND NAME', 'BRAND']),
+        colExp: findC(['EXP DATE', 'EXPIRY DATE', 'EXPIRY', 'EXP'])
+      };
+    };
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ssTz = ss.getSpreadsheetTimeZone() || 'Asia/Manila';
+    const info = getSheetInfo(ss);
+    const sheet = info.sheet;
+    const lastRow = info.lastRow;
+    if (lastRow < 2 || info.colCode === -1 || info.colExp === -1) {
+      return { success: false, error: 'Active sheet has no inventory rows.' };
+    }
+
+    const upstreamMap = {};
+    const loadUpstream = (sheetId) => {
+      if (!sheetId || sheetId.includes('PASTE_')) return;
+      try {
+        const uSs = SpreadsheetApp.openById(sheetId);
+        const uInfo = getSheetInfo(uSs);
+        const uLastRow = uInfo.lastRow;
+        if (uLastRow < 2 || uInfo.colCode === -1 || uInfo.colExp === -1) return;
+        const uVals = uInfo.sheet.getRange(2, 1, uLastRow - 1, uInfo.sheet.getLastColumn()).getValues();
+        uVals.forEach(r => {
+          const code = String(r[uInfo.colCode] || '').trim().toUpperCase();
+          const brand = uInfo.colBrand !== -1 ? String(r[uInfo.colBrand] || '').trim().toUpperCase() : '';
+          const rawExp = r[uInfo.colExp];
+          const expObj = (rawExp instanceof Date && !isNaN(rawExp.getTime())) ? rawExp : getExpiryDateObject(String(rawExp || '').trim(), ssTz);
+          if (code && expObj && expObj.getFullYear() > 2026) {
+            if (brand) upstreamMap[code + '|' + brand] = expObj;
+            if (!upstreamMap[code]) upstreamMap[code] = expObj;
+          }
+        });
+      } catch (e) {
+        Logger.log('Upstream lookup warning: ' + e.message);
+      }
+    };
+
+    loadUpstream(CONFIG.TARGET_SPREADSHEET_IDS && CONFIG.TARGET_SPREADSHEET_IDS.CONSIGNMENT);
+    loadUpstream(CONFIG.TARGET_SPREADSHEET_IDS && CONFIG.TARGET_SPREADSHEET_IDS.STORAGE);
+
+    const values = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
+    let repairedCount = 0;
+    for (let i = 0; i < values.length; i++) {
+      const r = values[i];
+      const code = String(r[info.colCode] || '').trim().toUpperCase();
+      const brand = info.colBrand !== -1 ? String(r[info.colBrand] || '').trim().toUpperCase() : '';
+      const rawExp = r[info.colExp];
+      const expObj = (rawExp instanceof Date && !isNaN(rawExp.getTime())) ? rawExp : getExpiryDateObject(String(rawExp || '').trim(), ssTz);
+      if (code && expObj && expObj.getFullYear() === 2026) {
+        const trueExp = upstreamMap[code + '|' + brand] || upstreamMap[code];
+        if (trueExp) {
+          sheet.getRange(i + 2, info.colExp + 1).setValue(trueExp).setNumberFormat('dd/MM/yyyy').setHorizontalAlignment('center');
+          repairedCount++;
+        }
+      }
+    }
+
+    return {
+      success: true,
+      repairedCount: repairedCount,
+      message: `Repaired ${repairedCount} misparsed 2026 expiry date(s) from upstream.`
+    };
+  } catch (err) {
+    return { success: false, error: err.message };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
  * Push stock transfers (from Warehouse -> Storage, or Storage -> Dispensing via Pharmacy column)
  * into the target Google Spreadsheet.
  */
@@ -4171,7 +4271,8 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
         if (colQty !== -1) newRow[colQty] = qty;
         if (colExp !== -1) {
           const expStr = String(t.expiry || '').trim();
-          newRow[colExp] = /^[A-Za-z]{3}-\d{2}$/.test(expStr) ? "'" + expStr : expStr;
+          const expObj = getExpiryDateObject(expStr, ssTz);
+          newRow[colExp] = expObj || (/^[A-Za-z]{3}-\d{2}$/.test(expStr) ? "'" + expStr : expStr);
         }
         if (colPrice !== -1) newRow[colPrice] = t.price || '';
         if (colSource !== -1) newRow[colSource] = t.source || 'Regular';

@@ -200,6 +200,9 @@
         </svg>
         Stock-Out Audit Log
       </button>
+      <button class="tab-btn" data-tab="tab-audit-check" onclick="runAuditCheck()">
+        🔍 Audit Check
+      </button>
       <button class="tab-btn" data-tab="tab-reports">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round">
@@ -1061,6 +1064,38 @@
       </section>
 
       <!-- TAB: REPORTS (PRINTABLE & SAVE TO PDF) -->
+      <section id="tab-audit-check" class="tab-pane">
+        <div class="card" style="padding:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+            <div>
+              <h3 style="margin:0; font-size:16px; font-weight:700;">🔍 Expiry &amp; Data Audit Check</h3>
+              <p style="margin:4px 0 0 0; font-size:12.5px; color:var(--text-secondary);">Scans all active inventory rows for already-expired / 2026 Critical Expiry batches, missing expiry dates, and potential transfer anomalies.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="btn-repair-2026-dates" class="btn btn-outline btn-sm" onclick="runRepair2026Dates()" style="border-color:#f59e0b; color:#b45309;">🔧 Repair 2026 Dates</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="runAuditCheck()">🔄 Re-Scan Inventory</button>
+            </div>
+          </div>
+          <div id="audit-check-summary" style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:16px;"></div>
+          <div style="overflow-x:auto;">
+            <table class="inventory-table" style="width:100%;">
+              <thead>
+                <tr>
+                  <th>SHEET ROW</th>
+                  <th>ITEM CODE</th>
+                  <th>GENERIC DESCRIPTION</th>
+                  <th>BRAND</th>
+                  <th>QTY</th>
+                  <th>EXPIRY</th>
+                  <th>ISSUE</th>
+                </tr>
+              </thead>
+              <tbody id="audit-check-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section id="tab-reports" class="tab-pane">
         <div class="report-controls-card no-print">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
