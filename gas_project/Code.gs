@@ -106,7 +106,7 @@ const DIVISION_PROFILES = {
     expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE', 'HIS_CLEANED'],
     strictFileTypes: true,
     dropzoneHeadline: 'Upload Daily Dispensing & Consumption Reports',
-    dropzoneSubtext: 'Click the button below to select CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx) — reads Item Code, Description & Total Quantity',
+    dropzoneSubtext: 'Click the button below to select CONSUMPTION_COMBINED_CLEANED or Consump_DISP / Consump_CONS (.csv / .xlsx / .xls) — reads Item Code, Description, Rendered, Returned & Total Quantity',
     recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx)',
     baselineColIndex: 38
   },
@@ -3433,6 +3433,8 @@ function executeFileInjectionDeduction(payload) {
     }
 
     let totalDeductedUnits = 0;
+    let totalReturnedUnits = 0;
+    let returnedItemsCount = 0;
     let executedBatchesCount = 0;
     let matchedMedicinesCount = 0;
     const unmatchedMedicines = [];
@@ -3463,8 +3465,9 @@ function executeFileInjectionDeduction(payload) {
       const normDesc = cleanGenericDesc(rawDesc);
       const numCode = extractNumericPart(rawCode);
       const toDeduct = parseFloat(rec.quantityToDeduct || rec.delta || rec.qty) || 0;
+      const toReturn = parseFloat(rec.quantityToReturn || rec.returnedQty) || 0;
 
-      if (toDeduct <= 0) continue; // Only process positive deductions
+      if (toDeduct <= 0 && toReturn <= 0) continue; // Only process positive deductions or returns
 
       const recProcCat = getProcurementCategoryBackend_(rawCode, rawDesc);
 
@@ -3573,6 +3576,42 @@ function executeFileInjectionDeduction(payload) {
         needed -= deductFromBatch;
         totalDeductedUnits += deductFromBatch;
         executedBatchesCount++;
+      }
+
+      // Option A: Add Returned Quantity back to the earliest matching batch (after FEFO deduction)
+      if (toReturn > 0 && matchingBatches.length > 0) {
+        const retBatch = matchingBatches[0];
+        const prevRetQty = retBatch.qty;
+        const newRetBal = prevRetQty + toReturn;
+
+        sheet.getRange(retBatch.rowIndex, info.colQty + 1)
+          .setValue(newRetBal)
+          .setNumberFormat('#,##0')
+          .setHorizontalAlignment('right');
+
+        const resolvedExp = normalizeExpiryString(retBatch.rawExp, ssTz);
+        const resolvedUom = retBatch.uom || inferUomFromDescription(retBatch.desc);
+        const sourceDetail = buildInjectionSourceDetail_(rec, fileType);
+        const bidTag = retBatch.batchId ? ' [BID:' + retBatch.batchId + ']' : '';
+
+        queueLogRow({
+          timestamp: nowObj,
+          dateOut: cleanDate,
+          itemCode: retBatch.itemCode,
+          itemDesc: retBatch.desc,
+          brandName: retBatch.brand || 'Standard',
+          uom: resolvedUom,
+          expDate: resolvedExp,
+          unitPrice: retBatch.price,
+          qtyOut: 0,
+          previousQty: prevRetQty,
+          remainingBalance: newRetBal,
+          remarks: injPrefix + cleanSource + ' (' + sourceDetail + ') [' + injBatchId + ']' + bidTag + ' ↩️ RETURNED: +' + toReturn.toLocaleString() + ' units'
+        });
+
+        retBatch.qty = newRetBal;
+        totalReturnedUnits += toReturn;
+        returnedItemsCount++;
       }
 
       if (needed > 0) {

@@ -49,7 +49,7 @@
       expectedFileTypes: ['CONSUMPTION', 'DISPENSING_ISSUANCE'],
       strictFileTypes: true,
       dropzoneHeadline: 'Upload Daily Dispensing & Consumption Reports',
-      dropzoneSubtext: 'Click the button below to select CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx) — reads Item Code, Description & Total Quantity',
+      dropzoneSubtext: 'Click the button below to select CONSUMPTION_COMBINED_CLEANED or Consump_DISP / Consump_CONS (.csv / .xlsx / .xls) — reads Item Code, Description, Rendered, Returned & Total Quantity',
       recommendedFilesCode: 'CONSUMPTION_COMBINED_CLEANED (.csv / .xlsx)'
     },
     CONSIGNMENT: {
@@ -3592,7 +3592,8 @@
               const sheetName = workbook.SheetNames[0];
               const firstSheet = workbook.Sheets[sheetName];
               const csvText = XLSX.utils.sheet_to_csv(firstSheet);
-              resolve({ fileName: fname, csvText: csvText });
+              const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '', raw: false });
+              resolve({ fileName: fname, csvText: csvText, rows: rows });
             } catch (err) {
               reject(new Error(`Excel parse error in ${fname}: ${err.message}`));
             }
@@ -3644,33 +3645,86 @@
     return row;
   }
 
-  function parseSingleInjectionFile(csvText, fileName) {
-    if (!csvText) return null;
-    const lines = csvText.split(/\r?\n/).filter(l => l.trim());
-    if (lines.length < 2) return null;
+  function parseCsvToMatrix(csvText) {
+    const matrix = [];
+    let row = [];
+    let cell = '';
+    let inQuote = false;
+    for (let i = 0; i < csvText.length; i++) {
+      const ch = csvText[i];
+      if (ch === '"') {
+        if (inQuote && csvText[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuote = !inQuote;
+        }
+      } else if (ch === ',' && !inQuote) {
+        row.push(cell.trim());
+        cell = '';
+      } else if ((ch === '\n' || ch === '\r') && !inQuote) {
+        if (ch === '\r' && csvText[i + 1] === '\n') i++;
+        row.push(cell.trim());
+        if (row.some(c => c !== '')) matrix.push(row);
+        row = [];
+        cell = '';
+      } else {
+        cell += ch;
+      }
+    }
+    row.push(cell.trim());
+    if (row.some(c => c !== '')) matrix.push(row);
+    return matrix;
+  }
 
-    // Find header row
+  function parseSingleInjectionFile(csvText, fileName, preParsedRows) {
+    const rawMatrix = Array.isArray(preParsedRows) && preParsedRows.length > 0
+      ? preParsedRows.filter(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== ''))
+      : (csvText ? parseCsvToMatrix(csvText) : []);
+    if (rawMatrix.length < 2) return null;
+
+    // Flatten each 2D row back into safe single-line strings (replacing internal newlines inside quoted headers/descriptions with spaces)
+    const lines = rawMatrix.map(r => r.map(c => {
+      const s = String(c == null ? '' : c).replace(/[\r\n]+/g, ' ').trim();
+      return s.includes(',') || s.includes('"') ? `"${s.replace(/"/g, '""')}"` : s;
+    }).join(','));
+
+    // Find header row (scan first 30 rows to handle HIS report title banners like Consump_DISP / Consump_CONS)
+    // Merge up to 3 consecutive rows starting at headerIdx so split/merged Crystal Reports headers
+    // (e.g. "Item Code" on row 11 and "Rendered Quantity" on row 12/13) are always combined cleanly.
     let headerRow = null;
     let headerIdx = -1;
-    for (let i = 0; i < Math.min(lines.length, 10); i++) {
+    for (let i = 0; i < Math.min(lines.length, 30); i++) {
       const r = parseCsvRow(lines[i]);
-      const upper = r.map(c => c.toUpperCase());
-      if (upper.some(c => c.includes('ITEM CODE') || c === 'ITEMCODE' || c === 'CODE' || c.includes('DESCRIPTION'))) {
-        headerRow = upper;
+      const upper = r.map(c => String(c || '').replace(/\s+/g, ' ').trim().toUpperCase());
+      if (upper.some(c => c.includes('ITEM CODE') || c === 'ITEMCODE' || c === 'CODE')) {
+        const merged = upper.slice();
+        for (let k = 1; k <= 2 && (i + k) < lines.length; k++) {
+          const nextR = parseCsvRow(lines[i + k]);
+          // Stop merging if this next row already starts with a real item code (e.g. DMCSP000001)
+          const firstNonEmpty = nextR.find(x => String(x || '').trim() !== '') || '';
+          if (/^[A-Z]{2,6}\d{3,}/i.test(String(firstNonEmpty).trim())) break;
+          for (let c = 0; c < Math.max(merged.length, nextR.length); c++) {
+            const part = String(nextR[c] || '').replace(/\s+/g, ' ').trim().toUpperCase();
+            if (part) merged[c] = ((merged[c] || '') + ' ' + part).trim();
+          }
+        }
+        headerRow = merged;
         headerIdx = i;
         break;
       }
     }
 
-    // Auto-clean raw HIS Consumption reports (Summary: Cons_MMDDYYYY / CONS_CONSUMP_* or Detailed: DISP_MMDDYYYY / CONSUMP_ANCILLIARY_*)
-    if (Array.isArray(rows) && rows.length > 5) {
-      const hasDetailedMarkers = rows.slice(0, 30).some(r => Array.isArray(r) && r.some(c => String(c || '').trim().toUpperCase() === 'ITEM CODE:'));
+    // Auto-clean raw HIS Consumption reports (Detailed: ITEM CODE: / ITEM NAME: markers)
+    if (lines.length > 5) {
+      const parsedRows = lines.map(l => parseCsvRow(l));
+      const hasDetailedMarkers = parsedRows.slice(0, 30).some(r => Array.isArray(r) && r.some(c => String(c || '').trim().toUpperCase() === 'ITEM CODE:'));
       if (hasDetailedMarkers) {
         const agg = new Map();
         let curCode = '', curDesc = '';
         let qtyColIdx = -1;
-        for (let r = 0; r < rows.length; r++) {
-          const row = rows[r];
+        for (let r = 0; r < parsedRows.length; r++) {
+          const row = parsedRows[r];
           if (!Array.isArray(row)) continue;
           const cells = row.map(c => String(c || '').trim());
           const codeLabelIdx = cells.findIndex(c => c.toUpperCase() === 'ITEM CODE:');
@@ -3700,10 +3754,11 @@
           }
         }
         if (agg.size > 0) {
-          rows = [['Item Code', 'Description', 'Total Quantity']];
-          agg.forEach(v => rows.push([v.code, v.desc, v.qty]));
-          headerRow = rows[0].map(h => String(h || '').trim().toUpperCase());
-          headerRowIndex = 0;
+          lines.length = 0;
+          lines.push('Item Code,Description,Total Quantity');
+          agg.forEach(v => lines.push(`${v.code},"${String(v.desc || '').replace(/"/g, '""')}",${v.qty}`));
+          headerRow = ['ITEM CODE', 'DESCRIPTION', 'TOTAL QUANTITY'];
+          headerIdx = 0;
         }
       }
     }
@@ -3720,7 +3775,9 @@
     }
 
     const fnameUpper = (fileName || '').toUpperCase();
-    const hasRendered = headerRow.some(h => h.includes('RENDERED') || h.includes('QTYRENDERED'));
+    const hasRenderedCol = headerRow.findIndex(h => h.includes('RENDERED') || h.includes('QTYRENDERED'));
+    const hasRendered = hasRenderedCol !== -1;
+    const hasReturnedCol = headerRow.findIndex(h => h.includes('RETURNED'));
     const hasTotalConsumption = headerRow.findIndex(h => h === 'TOTALCONSUMPTION' || h === 'TOTAL CONSUMPTION');
     const hasTotalQty = headerRow.findIndex(h => h === 'TOTAL QUANTITY' || h.includes('TOTAL QTY'));
     const hasTotalIssuance = headerRow.findIndex(h => h.includes('TOTAL ISSUANCE'));
@@ -3871,17 +3928,25 @@
       } else {
         const rawDeductVal = row[deductCol] || '0';
         const cleanDeductVal = parseFloat(String(rawDeductVal).replace(/[^0-9.-]/g, '')) || 0;
+        const cleanRenderedVal = hasRenderedCol !== -1 ? (parseFloat(String(row[hasRenderedCol] || '0').replace(/[^0-9.-]/g, '')) || 0) : cleanDeductVal;
+        const cleanReturnedVal = hasReturnedCol !== -1 ? (parseFloat(String(row[hasReturnedCol] || '0').replace(/[^0-9.-]/g, '')) || 0) : 0;
+        // Deduct net Total Quantity (Rendered - Returned) directly so preview & FEFO show 472 (not 483) and never double-count Returned
+        const effectiveDeductQty = cleanDeductVal;
 
-        if (cleanDeductVal > 0) {
+        if (effectiveDeductQty > 0 || cleanReturnedVal > 0) {
           const isConsCombined = fnameUpper.includes('CONSUMPTION_COMBINED') || hasTotalQty !== -1;
           const isDmcCode = /^DMC/i.test(codeUpper);
-          const dQtyVal = isConsCombined ? (isDmcCode ? 0 : cleanDeductVal) : ((fileType === 'DISPENSING_ISSUANCE' || /disp/i.test(fileName)) ? cleanDeductVal : 0);
-          const cQtyVal = isConsCombined ? (isDmcCode ? cleanDeductVal : 0) : ((/cons/i.test(fileName) && !/disp/i.test(fileName)) ? cleanDeductVal : 0);
+          const dQtyVal = isConsCombined ? (isDmcCode ? 0 : effectiveDeductQty) : ((fileType === 'DISPENSING_ISSUANCE' || /disp/i.test(fileName)) ? effectiveDeductQty : 0);
+          const cQtyVal = isConsCombined ? (isDmcCode ? effectiveDeductQty : 0) : ((/cons/i.test(fileName) && !/disp/i.test(fileName)) ? effectiveDeductQty : 0);
           records.push({
             itemCode: codeUpper,
             medicine: desc,
-            qty: cleanDeductVal,
-            storageQty: fileType === 'STORAGE_ISSUANCE' ? cleanDeductVal : 0,
+            qty: effectiveDeductQty,
+            renderedQty: cleanRenderedVal,
+            returnedQty: cleanReturnedVal,
+            totalQty: cleanDeductVal,
+            quantityToReturn: 0,
+            storageQty: fileType === 'STORAGE_ISSUANCE' ? effectiveDeductQty : 0,
             dispensingQty: dQtyVal,
             consumptionQty: cQtyVal,
             wardsQty: 0,
@@ -3911,13 +3976,220 @@
     return match ? match[0] : '';
   }
 
-  function processMultipleInjectionFiles(fileResults) {
+  // --- 3-Step Dispensing Wizard (Clean -> Combine -> Deduct) ---
+  let dispWizardState = { cleanedFiles: [], combinedRecords: [], fileNames: [] };
+
+  function clearDispWizard() {
+    dispWizardState = { cleanedFiles: [], combinedRecords: [], fileNames: [] };
+    const panel = document.getElementById('disp-wizard-panel');
+    if (panel) panel.style.display = 'none';
+    const errEl = document.getElementById('injection-validation-error');
+    if (errEl) errEl.style.display = 'none';
+    const fileInput = document.getElementById('injection-file-input');
+    if (fileInput) fileInput.value = '';
+    const p1 = document.getElementById('wiz-progress-1');
+    const p2 = document.getElementById('wiz-progress-2');
+    if (p1) p1.style.width = '0%';
+    if (p2) p2.style.width = '0%';
+    const sum1 = document.getElementById('wiz-summary-1');
+    const sum2 = document.getElementById('wiz-summary-2');
+    if (sum1) sum1.innerHTML = '';
+    if (sum2) sum2.innerHTML = '';
+    const s2 = document.getElementById('wiz-step-2');
+    if (s2) s2.style.display = 'none';
+    const b1 = document.getElementById('wiz-btn-next-combine');
+    const b2 = document.getElementById('wiz-btn-next-deduct');
+    if (b1) b1.style.display = 'none';
+    if (b2) b2.style.display = 'none';
+    if (typeof clearFileInjection === 'function') clearFileInjection();
+  }
+
+  function cleanRawConsumptionMatrix(rows, fileName) {
+    const cleanRows = [];
+    if (!Array.isArray(rows)) return cleanRows;
+    for (let r = 0; r < rows.length; r++) {
+      const rawRow = rows[r];
+      if (!Array.isArray(rawRow)) continue;
+      // Strip blank/merged empty cells while keeping order
+      const cells = rawRow.map(c => String(c == null ? '' : c).replace(/[\r\n]+/g, ' ').trim()).filter(c => c !== '');
+      if (cells.length < 2) continue;
+      const code = cells[0].toUpperCase();
+      // Match real hospital item codes (e.g. DMC000060, DMCSP000329, DMD001170, DMR000451)
+      if (!/^[A-Z]{2,6}\d{3,}/i.test(code)) continue;
+      const desc = cells[1] || '';
+      // Extract numeric values from remaining cells: crystal reports summary always has Rendered, Returned, Total in order
+      const nums = [];
+      for (let c = 2; c < cells.length; c++) {
+        const cleaned = cells[c].replace(/,/g, '');
+        if (/^-?\d+(\.\d+)?$/.test(cleaned)) {
+          nums.push(parseFloat(cleaned));
+        }
+      }
+      if (nums.length >= 2) {
+        const rendered = nums[0] || 0;
+        const returned = nums.length >= 3 ? (nums[1] || 0) : 0;
+        const total = nums.length >= 3 ? (nums[2] || 0) : (rendered - returned);
+        cleanRows.push({
+          itemCode: code,
+          medicine: desc,
+          renderedQty: rendered,
+          returnedQty: returned,
+          totalQty: Math.max(0, rendered - returned),
+          rawTotalQty: total,
+          sourceFile: fileName
+        });
+      }
+    }
+    return cleanRows;
+  }
+
+  function startDispWizard(fileResults) {
+    const panel = document.getElementById('disp-wizard-panel');
+    const errEl = document.getElementById('injection-validation-error');
+    if (errEl) errEl.style.display = 'none';
+    if (!panel) return false;
+    panel.style.display = 'block';
+
+    // Reset steps
+    document.getElementById('wiz-step-1').style.display = 'block';
+    document.getElementById('wiz-step-2').style.display = 'none';
+    document.getElementById('wiz-btn-next-combine').style.display = 'none';
+    document.getElementById('wiz-btn-next-deduct').style.display = 'none';
+    document.getElementById('wiz-pill-1').style.background = '#0284c7';
+    document.getElementById('wiz-pill-1').style.color = '#fff';
+    document.getElementById('wiz-pill-2').style.background = '#e2e8f0';
+    document.getElementById('wiz-pill-2').style.color = '#475569';
+    document.getElementById('wiz-pill-3').style.background = '#e2e8f0';
+    document.getElementById('wiz-pill-3').style.color = '#475569';
+
+    const p1 = document.getElementById('wiz-progress-1');
+    const s1 = document.getElementById('wiz-status-1');
+    const sum1 = document.getElementById('wiz-summary-1');
+    p1.style.width = '15%';
+    s1.textContent = 'Cleaning merged cells & blank rows...';
+    sum1.innerHTML = '';
+
+    dispWizardState.fileNames = fileResults.map(f => f.fileName);
+    dispWizardState.cleanedFiles = [];
+
+    setTimeout(() => {
+      p1.style.width = '60%';
+      const htmlLines = [];
+      fileResults.forEach(f => {
+        const matrix = Array.isArray(f.rows) && f.rows.length > 0 ? f.rows : parseCsvToMatrix(f.csvText || '');
+        const cleaned = cleanRawConsumptionMatrix(matrix, f.fileName);
+        const totRen = cleaned.reduce((a, b) => a + b.renderedQty, 0);
+        const totRet = cleaned.reduce((a, b) => a + b.returnedQty, 0);
+        dispWizardState.cleanedFiles.push({ fileName: f.fileName, rows: cleaned });
+        htmlLines.push(`<div style="padding:6px 10px; background:#fff; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:4px;">
+          ✅ <strong>${escapeHtml(f.fileName)}</strong> — <strong>${cleaned.length}</strong> items cleaned
+          (Rendered: <strong>${totRen.toLocaleString()}</strong> | Returned: <strong>${totRet.toLocaleString()}</strong>)
+        </div>`);
+      });
+      p1.style.width = '100%';
+      s1.textContent = 'Done cleaning all uploaded files!';
+      sum1.innerHTML = htmlLines.join('');
+      const hasAny = dispWizardState.cleanedFiles.some(cf => cf.rows.length > 0);
+      if (hasAny) {
+        document.getElementById('wiz-btn-next-combine').style.display = 'inline-block';
+      } else {
+        s1.textContent = 'No valid item rows found after cleaning.';
+      }
+    }, 250);
+    return true;
+  }
+
+  function runDispWizardCombine() {
+    document.getElementById('wiz-step-2').style.display = 'block';
+    document.getElementById('wiz-btn-next-combine').style.display = 'none';
+    document.getElementById('wiz-pill-1').style.background = '#059669';
+    document.getElementById('wiz-pill-2').style.background = '#0284c7';
+    document.getElementById('wiz-pill-2').style.color = '#fff';
+
+    const p2 = document.getElementById('wiz-progress-2');
+    const s2 = document.getElementById('wiz-status-2');
+    const sum2 = document.getElementById('wiz-summary-2');
+    p2.style.width = '20%';
+    s2.textContent = 'Combining cleaned files by Item Code...';
+    sum2.innerHTML = '';
+
+    setTimeout(() => {
+      const map = {};
+      dispWizardState.cleanedFiles.forEach(cf => {
+        cf.rows.forEach(r => {
+          if (!map[r.itemCode]) {
+            map[r.itemCode] = { itemCode: r.itemCode, medicine: r.medicine, renderedQty: 0, returnedQty: 0 };
+          }
+          map[r.itemCode].renderedQty += r.renderedQty;
+          map[r.itemCode].returnedQty += r.returnedQty;
+          if (!map[r.itemCode].medicine && r.medicine) map[r.itemCode].medicine = r.medicine;
+        });
+      });
+
+      const combined = Object.values(map).map(item => ({
+        itemCode: item.itemCode,
+        medicine: item.medicine,
+        renderedQty: item.renderedQty,
+        returnedQty: item.returnedQty,
+        totalQty: Math.max(0, item.renderedQty - item.returnedQty)
+      }));
+      dispWizardState.combinedRecords = combined;
+
+      const totRen = combined.reduce((a, b) => a + b.renderedQty, 0);
+      const totRet = combined.reduce((a, b) => a + b.returnedQty, 0);
+      const totNet = combined.reduce((a, b) => a + b.totalQty, 0);
+
+      p2.style.width = '100%';
+      s2.textContent = 'Combined & calculated: Rendered − Returned = Total Quantity';
+      sum2.innerHTML = `
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:8px; text-align:center;">
+          <div style="font-size:10.5px; color:#64748b; font-weight:700;">UNIQUE ITEMS</div>
+          <div style="font-size:18px; font-weight:800; color:#0f172a;">${combined.length.toLocaleString()}</div>
+        </div>
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:8px; text-align:center;">
+          <div style="font-size:10.5px; color:#64748b; font-weight:700;">TOTAL RENDERED</div>
+          <div style="font-size:18px; font-weight:800; color:#dc2626;">${totRen.toLocaleString()}</div>
+        </div>
+        <div style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:8px; text-align:center;">
+          <div style="font-size:10.5px; color:#64748b; font-weight:700;">TOTAL RETURNED</div>
+          <div style="font-size:18px; font-weight:800; color:#0284c7;">${totRet.toLocaleString()}</div>
+        </div>
+        <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:6px; padding:8px; text-align:center;">
+          <div style="font-size:10.5px; color:#065f46; font-weight:700;">NET DEDUCTION (TOTAL)</div>
+          <div style="font-size:18px; font-weight:800; color:#059669;">${totNet.toLocaleString()}</div>
+        </div>`;
+      document.getElementById('wiz-btn-next-deduct').style.display = 'inline-block';
+    }, 250);
+  }
+
+  function runDispWizardReviewAndDeduct() {
+    document.getElementById('wiz-pill-2').style.background = '#059669';
+    document.getElementById('wiz-pill-3').style.background = '#0284c7';
+    document.getElementById('wiz-pill-3').style.color = '#fff';
+    document.getElementById('wiz-btn-next-deduct').style.display = 'none';
+
+    const rows = [['Item Code', 'Description', 'Rendered Quantity', 'Returned Quantity', 'Total Quantity']];
+    dispWizardState.combinedRecords.forEach(r => {
+      rows.push([r.itemCode, r.medicine, r.renderedQty, r.returnedQty, r.totalQty]);
+    });
+    const combinedName = dispWizardState.fileNames.join(' + ');
+    processMultipleInjectionFiles([{ fileName: combinedName, csvText: '', rows: rows }], true);
+  }
+
+  function processMultipleInjectionFiles(fileResults, skipWizard) {
     if (!fileResults || fileResults.length === 0) {
       showToast('No files were loaded.', 'warning');
       return;
     }
 
-    const rawParsed = fileResults.map(f => parseSingleInjectionFile(f.csvText, f.fileName));
+    // Intercept raw Consump_DISP / Consump_CONS files and launch the 3-step Clean -> Combine -> Deduct Wizard
+    const isRawConsump = !skipWizard && fileResults.some(f => /consump_disp|consump_cons/i.test(f.fileName || ''));
+    if (isRawConsump) {
+      startDispWizard(fileResults);
+      return;
+    }
+
+    const rawParsed = fileResults.map(f => parseSingleInjectionFile(f.csvText, f.fileName, f.rows));
     const parseErrors = rawParsed.filter(p => p && p.error).map(p => p.error);
     if (parseErrors.length > 0) {
       showInjectionValidationError(parseErrors.join('<br>'));
@@ -3966,6 +4238,7 @@
             wardsQty: 0,
             recipientsMap: {},
             totalDeductQty: 0,
+            returnedQty: 0,
             sources: []
           };
         }
@@ -3987,6 +4260,7 @@
           aggregateMap[key].consumptionQty += r.qty;
         }
         aggregateMap[key].totalDeductQty += r.qty;
+        aggregateMap[key].returnedQty += (r.returnedQty || 0);
 
         if (!aggregateMap[key].sources.includes(pf.typeLabel)) {
           aggregateMap[key].sources.push(pf.typeLabel);
@@ -4032,6 +4306,7 @@
       itemCode: a.itemCode,
       medicine: a.medicine,
       quantityToDeduct: a.totalDeductQty,
+      returnedQty: a.returnedQty || 0,
       consumptionQty: a.consumptionQty,
       storageQty: a.storageQty,
       dispensingQty: a.dispensingQty,
@@ -4138,6 +4413,7 @@
           recipients: rec.recipients || [],
           recipientSummary: rec.recipientSummary || '',
           totalDeductQty: neededQty,
+        returnedQty: rec.returnedQty || 0,
           sheetTotalStock: 0,
           planChips: [],
           status: 'UNMAPPED',
@@ -4205,6 +4481,7 @@
         recipients: rec.recipients || [],
         recipientSummary: rec.recipientSummary || '',
         totalDeductQty: neededQty,
+        returnedQty: rec.returnedQty || 0,
         sheetTotalStock: totalSheetStockBefore,
         shortageAmount: isShortage ? needed : 0,
         planChips: planChips,
@@ -4431,6 +4708,7 @@
           <div style="font-weight:600; color:#0f172a; font-size:12px;">${escapeHtml(item.medicine)}</div>
         </td>
         <td>${sourceBreakdownHtml}</td>
+        <td style="text-align:right; font-weight:700; color:${(item.returnedQty || 0) > 0 ? '#0284c7' : '#94a3b8'};">${(item.returnedQty || 0) > 0 ? item.returnedQty.toLocaleString() : '0'}</td>
         <td style="text-align:right; font-weight:700; color:#dc2626;">-${item.totalDeductQty.toLocaleString()}</td>
         <td style="text-align:right; font-weight:600; color:#1e293b;">${item.sheetTotalStock.toLocaleString()}</td>
         <td>
