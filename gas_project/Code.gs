@@ -3749,6 +3749,9 @@ function revertFileInjection(payload) {
     let restoredBatchesCount = 0;
     const revertNow = new Date();
     const revertStamp = Utilities.formatDate(revertNow, ssTz, 'yyyy-MM-dd HH:mm');
+    const revertLogRows = [];
+    let invDirty = false;
+    let logRemarksDirty = false;
 
     for (let i = 0; i < rowsToRevert.length; i++) {
       const item = rowsToRevert[i];
@@ -3761,9 +3764,10 @@ function revertFileInjection(payload) {
       const price = parseFloat(String(lRow[7] || '0').replace(/[^0-9.-]/g, '')) || 0;
       const qtyOut = parseFloat(String(lRow[8] || '0').replace(/[^0-9.-]/g, '')) || 0;
 
-      // Mark the original log row as [REVERTED] so it cannot be reverted again and unblocks the file for re-injection
+      // Mark the original log row as [REVERTED] in memory (batch-written once after loop for speed)
       const updatedRemark = item.remarkStr + ' [REVERTED on ' + revertStamp + ']';
-      logSheet.getRange(item.logRowIndex, 12).setValue(updatedRemark);
+      logData[item.logRowIndex - 1][11] = updatedRemark;
+      logRemarksDirty = true;
 
       if (qtyOut <= 0) continue; // Shortage/unmatched audit line had 0 deducted
 
@@ -3819,32 +3823,42 @@ function revertFileInjection(payload) {
         const curQty = typeof curQtyRaw === 'number' ? curQtyRaw : (parseFloat(String(curQtyRaw).replace(/[^0-9.-]/g, '')) || 0);
         const restoredQty = curQty + qtyOut;
 
-        // Update both in-memory array and sheet cell
+        // Update in-memory array (batch-written once after loop for speed)
         invValues[targetInvRow][info.colQty] = restoredQty;
-        sheet.getRange(targetInvRow + 1, info.colQty + 1)
-          .setValue(restoredQty)
-          .setNumberFormat('#,##0')
-          .setHorizontalAlignment('right');
+        invDirty = true;
 
         totalRestoredUnits += qtyOut;
         restoredBatchesCount++;
 
-        // Write audit trail entry for the restoration
-        logStockOutTransaction({
-          timestamp: revertNow,
-          dateOut: Utilities.formatDate(revertNow, ssTz, 'yyyy-MM-dd'),
-          itemCode: code,
-          itemDesc: desc,
-          brandName: String(lRow[4] || 'Standard'),
-          uom: uom,
-          expDate: exp,
-          unitPrice: price,
-          qtyOut: -qtyOut, // Negative qtyOut signifies stock restored (+qty)
-          previousQty: curQty,
-          remainingBalance: restoredQty,
-          remarks: '↩️ REVERTED File Injection: Restored +' + qtyOut.toLocaleString() + ' units (from ' + item.tsStr + ')'
-        });
+        // Queue audit trail entry for the restoration (batch-appended once after loop)
+        revertLogRows.push([
+          revertNow,
+          Utilities.formatDate(revertNow, ssTz, 'yyyy-MM-dd'),
+          code,
+          desc,
+          String(lRow[4] || ''),
+          uom,
+          exp,
+          price,
+          -qtyOut,
+          curQty,
+          restoredQty,
+          'REVERTED File Injection: ' + String(targetSourceFile || 'Previous Injection') + ' (+' + qtyOut.toLocaleString() + ' units restored)'
+        ]);
       }
+    }
+
+    // Batch write all changes in just 3 fast API calls (prevents timeout on large 400+ item reverts)
+    if (invDirty && invValues.length > 1) {
+      const qtyCol = invValues.slice(1).map(r => [r[info.colQty]]);
+      sheet.getRange(2, info.colQty + 1, qtyCol.length, 1).setValues(qtyCol);
+    }
+    if (logRemarksDirty && logData.length > 1) {
+      const remCol = logData.slice(1).map(r => [r[11]]);
+      logSheet.getRange(2, 12, remCol.length, 1).setValues(remCol);
+    }
+    if (revertLogRows.length > 0) {
+      logSheet.getRange(logSheet.getLastRow() + 1, 1, revertLogRows.length, 12).setValues(revertLogRows);
     }
 
     return {
@@ -4271,6 +4285,7 @@ function pushTransfersToTargetSheet(transfers, targetDivision) {
         if (colQty !== -1) newRow[colQty] = qty;
         if (colExp !== -1) {
           const expStr = String(t.expiry || '').trim();
+          const ssTz = targetSheet.getParent().getSpreadsheetTimeZone() || 'Asia/Manila';
           const expObj = getExpiryDateObject(expStr, ssTz);
           newRow[colExp] = expObj || (/^[A-Za-z]{3}-\d{2}$/.test(expStr) ? "'" + expStr : expStr);
         }

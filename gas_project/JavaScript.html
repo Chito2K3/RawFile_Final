@@ -6387,10 +6387,9 @@
               <th style="text-align:right;">Consumed Qty</th>
             </tr>
           </thead>
-          <tbody>${rowsHtml}</tbody>
+          <tbody>${rowsHtml}
           ${wardRows.length > 0 ? `
-          <tfoot>
-            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1;">
+            <tr style="background:#f8fafc; border-top:2px solid #cbd5e1; page-break-inside:avoid;">
               <td colspan="5" style="text-align:right; font-weight:800; color:#0f172a; padding:10px 12px; font-size:12.5px; letter-spacing:0.03em;">
                 TOTAL ALL ISSUED ITEMS
               </td>
@@ -6398,8 +6397,8 @@
                 ${totalConsumed.toLocaleString()}
               </td>
             </tr>
-          </tfoot>
           ` : ''}
+          </tbody>
         </table>
       `;
     } else if (reportType === 'DISP_CONSUMPTION') {
