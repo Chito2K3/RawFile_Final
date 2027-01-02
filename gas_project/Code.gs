@@ -4140,7 +4140,13 @@ function repair2026ExpiryDatesFromUpstream() {
       const rawExp = r[info.colExp];
       const expObj = (rawExp instanceof Date && !isNaN(rawExp.getTime())) ? rawExp : getExpiryDateObject(String(rawExp || '').trim(), ssTz);
       if (code && expObj && expObj.getFullYear() === 2026) {
-        const trueExp = upstreamMap[code + '|' + brand] || upstreamMap[code];
+        let trueExp = upstreamMap[code + '|' + brand] || upstreamMap[code];
+        if (!trueExp) {
+          const dayNum = expObj.getDate();
+          if (dayNum >= 27 && dayNum <= 35) {
+            trueExp = new Date(2000 + dayNum, expObj.getMonth() + 1, 0);
+          }
+        }
         if (trueExp) {
           sheet.getRange(i + 2, info.colExp + 1).setValue(trueExp).setNumberFormat('dd/MM/yyyy').setHorizontalAlignment('center');
           repairedCount++;
